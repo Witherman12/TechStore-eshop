@@ -1,166 +1,224 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getApiErrorMessage } from '../api/authApi';
+import axios from 'axios';
 import { useAuth } from '../context/useAuth';
 
-interface RegisterFormErrors {
-  username?: string;
-  email?: string;
-  password?: string;
-  confirmPassword?: string;
-}
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export function RegisterPage() {
-  const { register } = useAuth();
-  const navigate = useNavigate();
-
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [errors, setErrors] = useState<RegisterFormErrors>({});
-  const [apiError, setApiError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const validate = (): RegisterFormErrors => {
-    const nextErrors: RegisterFormErrors = {};
-    const trimmedUsername = username.trim();
-    const trimmedEmail = email.trim();
+  const { register } = useAuth();
+  const navigate = useNavigate();
 
-    if (!trimmedUsername) {
-      nextErrors.username = 'Το username είναι υποχρεωτικό.';
-    } else if (trimmedUsername.length < 3) {
-      nextErrors.username = 'Το username πρέπει να έχει τουλάχιστον 3 χαρακτήρες.';
-    } else if (trimmedUsername.length > 50) {
-      nextErrors.username = 'Το username δεν μπορεί να υπερβαίνει τους 50 χαρακτήρες.';
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (username.trim().length < 3) {
+      setError('Το όνομα χρήστη πρέπει να έχει τουλάχιστον 3 χαρακτήρες.');
+      return;
     }
-
-    if (!trimmedEmail) {
-      nextErrors.email = 'Το email είναι υποχρεωτικό.';
-    } else if (!EMAIL_REGEX.test(trimmedEmail)) {
-      nextErrors.email = 'Εισήγαγε μια έγκυρη διεύθυνση email.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Εισάγετε μια έγκυρη διεύθυνση email.');
+      return;
     }
-
-    if (!password) {
-      nextErrors.password = 'Ο κωδικός πρόσβασης είναι υποχρεωτικός.';
-    } else if (password.length < 6) {
-      nextErrors.password = 'Ο κωδικός πρέπει να έχει τουλάχιστον 6 χαρακτήρες.';
+    if (password.length < 6) {
+      setError('Ο κωδικός πρόσβασης πρέπει να έχει τουλάχιστον 6 χαρακτήρες.');
+      return;
     }
-
-    if (!confirmPassword) {
-      nextErrors.confirmPassword = 'Η επιβεβαίωση κωδικού είναι υποχρεωτική.';
-    } else if (password !== confirmPassword) {
-      nextErrors.confirmPassword = 'Οι κωδικοί δεν ταιριάζουν.';
-    }
-
-    return nextErrors;
-  };
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setApiError(null);
-
-    const validationErrors = validate();
-    setErrors(validationErrors);
-    if (Object.keys(validationErrors).length > 0) {
+    if (password !== confirmPassword) {
+      setError('Οι κωδικοί πρόσβασης δεν ταιριάζουν.');
       return;
     }
 
-    setIsSubmitting(true);
+    setSubmitting(true);
     try {
-      const response = await register({
+      const res = await register({
         username: username.trim(),
         email: email.trim(),
         password,
       });
-
       navigate('/', {
-        replace: true,
         state: {
-          successMessage: `Ο λογαριασμός "${response.username}" δημιουργήθηκε με επιτυχία!`,
+          successMessage: `Ο λογαριασμός "${res.username}" δημιουργήθηκε με επιτυχία!`,
         },
       });
-    } catch (error) {
-      setApiError(
-        getApiErrorMessage(error, 'Αποτυχία εγγραφής. Δοκίμασε ξανά.')
-      );
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        const apiMsg = (err.response?.data as { message?: string } | undefined)?.message;
+        setError(apiMsg || 'Η εγγραφή απέτυχε. Ελέγξτε τα στοιχεία σας.');
+      } else {
+        setError('Παρουσιάστηκε σφάλμα κατά την εγγραφή.');
+      }
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
   };
 
   return (
-    <section className="auth-card">
-      <h1>Εγγραφή</h1>
-      <p className="auth-subtitle">Δημιούργησε νέο λογαριασμό στο TechStore.</p>
+    <div className="relative w-full min-h-[calc(100vh-180px)] flex items-center justify-center py-10 px-4 overflow-hidden">
+      <div className="absolute -top-32 -left-28 w-96 h-96 rounded-full bg-primary/10 blur-[120px] pointer-events-none" />
+      <div className="absolute -bottom-36 -right-28 w-[420px] h-[420px] rounded-full bg-secondary/10 blur-[130px] pointer-events-none" />
 
-      {apiError && <div className="alert alert-error">{apiError}</div>}
-
-      <form onSubmit={handleSubmit} noValidate className="auth-form">
-        <div className="form-group">
-          <label htmlFor="register-username">Username</label>
-          <input
-            id="register-username"
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="Τουλάχιστον 3 χαρακτήρες"
-            autoComplete="username"
-          />
-          {errors.username && <span className="field-error">{errors.username}</span>}
+      <div className="relative w-full max-w-[440px] bg-surface-container border border-surface-variant/40 rounded-2xl shadow-xl p-6 sm:p-8 flex flex-col">
+        <div className="flex flex-col items-center text-center">
+          <div className="w-14 h-14 rounded-2xl bg-surface-container-high text-primary flex items-center justify-center shadow-inner">
+            <span className="material-symbols-outlined text-[30px]">terminal</span>
+          </div>
+          <div className="mt-3 flex items-center gap-1.5">
+            <span className="font-headline text-xl font-bold text-on-surface tracking-tight">
+              TechStore
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-surface-container-high text-[11px] text-secondary font-semibold">
+              ID
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-on-surface-variant">
+            Δημιουργήστε τον λογαριασμό σας σε λίγα δευτερόλεπτα
+          </p>
         </div>
 
-        <div className="form-group">
-          <label htmlFor="register-email">Email</label>
-          <input
-            id="register-email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@example.com"
-            autoComplete="email"
-          />
-          {errors.email && <span className="field-error">{errors.email}</span>}
+        {/* Segmented Tabs */}
+        <div className="mt-6 p-1 bg-surface-container-low rounded-xl flex items-center gap-1">
+          <Link
+            to="/login"
+            className="flex-1 py-2 px-3 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+          >
+            <span className="material-symbols-outlined text-base">login</span>
+            <span>Σύνδεση</span>
+          </Link>
+          <span className="flex-1 py-2 px-3 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5 bg-primary-container text-on-primary-container shadow-sm">
+            <span className="material-symbols-outlined text-base">person_add</span>
+            <span>Εγγραφή</span>
+          </span>
         </div>
 
-        <div className="form-group">
-          <label htmlFor="register-password">Κωδικός πρόσβασης</label>
-          <input
-            id="register-password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Τουλάχιστον 6 χαρακτήρες"
-            autoComplete="new-password"
-          />
-          {errors.password && <span className="field-error">{errors.password}</span>}
+        {error && (
+          <div
+            role="alert"
+            className="alert-error mt-4 bg-error-container/80 text-on-error-container rounded-xl p-3 flex items-start gap-2.5"
+          >
+            <span className="material-symbols-outlined text-error text-[20px] mt-0.5 shrink-0">
+              error
+            </span>
+            <p className="text-sm leading-snug">{error}</p>
+          </div>
+        )}
+
+        <div className="mt-5 mb-4">
+          <h1 className="font-headline text-xl font-bold text-on-surface">
+            Δημιουργία λογαριασμού
+          </h1>
+          <p className="text-sm text-on-surface-variant mt-1">
+            Αποκτήστε πρόσβαση σε παραγγελίες, καλάθι και ιστορικό αγορών.
+          </p>
         </div>
 
-        <div className="form-group">
-          <label htmlFor="register-confirm-password">Επιβεβαίωση κωδικού</label>
-          <input
-            id="register-confirm-password"
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Επανέλαβε τον κωδικό"
-            autoComplete="new-password"
-          />
-          {errors.confirmPassword && (
-            <span className="field-error">{errors.confirmPassword}</span>
-          )}
-        </div>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="register-username" className="text-sm font-semibold text-on-surface">
+              Όνομα χρήστη
+            </label>
+            <div className="relative flex items-center">
+              <span className="material-symbols-outlined absolute left-3.5 text-outline text-[20px] pointer-events-none">
+                badge
+              </span>
+              <input
+                id="register-username"
+                type="text"
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="π.χ. nikos_tech"
+                className="w-full bg-surface-container-low text-on-surface placeholder:text-outline pl-11 pr-4 py-2.5 rounded-xl border border-surface-variant/40 focus:outline-none focus:border-primary focus:bg-surface-container-high transition-colors"
+              />
+            </div>
+          </div>
 
-        <button type="submit" className="btn-primary" disabled={isSubmitting}>
-          {isSubmitting ? 'Δημιουργία...' : 'Δημιουργία λογαριασμού'}
-        </button>
-      </form>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="register-email" className="text-sm font-semibold text-on-surface">
+              Email
+            </label>
+            <div className="relative flex items-center">
+              <span className="material-symbols-outlined absolute left-3.5 text-outline text-[20px] pointer-events-none">
+                mail
+              </span>
+              <input
+                id="register-email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.gr"
+                className="w-full bg-surface-container-low text-on-surface placeholder:text-outline pl-11 pr-4 py-2.5 rounded-xl border border-surface-variant/40 focus:outline-none focus:border-primary focus:bg-surface-container-high transition-colors"
+              />
+            </div>
+          </div>
 
-      <p className="auth-footer">
-        Έχεις ήδη λογαριασμό; <Link to="/login">Σύνδεση</Link>
-      </p>
-    </section>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="register-password" className="text-sm font-semibold text-on-surface">
+              Κωδικός πρόσβασης
+            </label>
+            <div className="relative flex items-center">
+              <span className="material-symbols-outlined absolute left-3.5 text-outline text-[20px] pointer-events-none">
+                key
+              </span>
+              <input
+                id="register-password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Τουλάχιστον 6 χαρακτήρες"
+                className="w-full bg-surface-container-low text-on-surface placeholder:text-outline pl-11 pr-4 py-2.5 rounded-xl border border-surface-variant/40 focus:outline-none focus:border-primary focus:bg-surface-container-high transition-colors"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="register-confirm-password"
+              className="text-sm font-semibold text-on-surface"
+            >
+              Επιβεβαίωση κωδικού
+            </label>
+            <div className="relative flex items-center">
+              <span className="material-symbols-outlined absolute left-3.5 text-outline text-[20px] pointer-events-none">
+                check_circle
+              </span>
+              <input
+                id="register-confirm-password"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Επαναλάβετε τον κωδικό"
+                className="w-full bg-surface-container-low text-on-surface placeholder:text-outline pl-11 pr-4 py-2.5 rounded-xl border border-surface-variant/40 focus:outline-none focus:border-primary focus:bg-surface-container-high transition-colors"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full mt-2 py-2.5 px-4 bg-primary-container text-on-primary-container font-semibold rounded-xl hover:bg-inverse-primary active:scale-[0.99] disabled:opacity-60 transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary-container/25 cursor-pointer"
+          >
+            <span>{submitting ? 'Δημιουργία...' : 'Δημιουργία λογαριασμού'}</span>
+            <span className="material-symbols-outlined text-lg">person_add</span>
+          </button>
+        </form>
+
+        <p className="mt-6 text-center text-sm text-on-surface-variant">
+          Έχεις ήδη λογαριασμό;{' '}
+          <Link to="/login" className="text-primary hover:underline font-semibold">
+            Σύνδεση
+          </Link>
+        </p>
+      </div>
+    </div>
   );
 }
