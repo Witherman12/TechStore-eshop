@@ -1,57 +1,50 @@
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
-import { useAuth } from './context/useAuth';
+import { ThemeProvider } from './context/ThemeProvider';
+import { MainLayout } from './components/MainLayout';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { AdminRoute } from './components/AdminRoute';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 
-function Navbar() {
-  const { user, isAuthenticated, logout } = useAuth();
-
-  return (
-    <header className="navbar">
-      <Link to="/" className="navbar-brand">
-        TechStore
-      </Link>
-
-      <nav className="navbar-links">
-        {isAuthenticated && user ? (
-          <>
-            <span className="navbar-user">
-              {user.username} <span className="role-badge">{user.role}</span>
-            </span>
-            <button type="button" className="btn-link" onClick={logout}>
-              Αποσύνδεση
-            </button>
-          </>
-        ) : (
-          <>
-            <Link to="/login">Σύνδεση</Link>
-            <Link to="/register">Εγγραφή</Link>
-          </>
-        )}
-      </nav>
-    </header>
-  );
-}
-
 export function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <div className="app-shell">
-          <Navbar />
-          <main className="main-content">
-            <Routes>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route element={<MainLayout />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </main>
-        </div>
-      </BrowserRouter>
-    </AuthProvider>
+
+              {/* Placeholder routes για τα επόμενα subtasks με ενεργά guards */}
+              <Route
+                path="/cart"
+                element={
+                  <ProtectedRoute>
+                    <div className="max-w-7xl mx-auto px-4 sm:px-8 py-12">
+                      <h1 className="font-headline text-2xl font-bold">Καλάθι Αγορών (Σύντομα)</h1>
+                    </div>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/categories"
+                element={
+                  <AdminRoute>
+                    <div className="max-w-7xl mx-auto px-4 sm:px-8 py-12">
+                      <h1 className="font-headline text-2xl font-bold">Admin Panel (Σύντομα)</h1>
+                    </div>
+                  </AdminRoute>
+                }
+              />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 
