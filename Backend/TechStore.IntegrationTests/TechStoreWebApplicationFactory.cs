@@ -23,12 +23,13 @@ public class TechStoreWebApplicationFactory : WebApplicationFactory<Program>, IA
         Environment.SetEnvironmentVariable("Jwt__Issuer", "TechStore.Api");
         Environment.SetEnvironmentVariable("Jwt__Audience", "TechStore.Client");
         Environment.SetEnvironmentVariable("Jwt__ExpiryMinutes", "60");
+        Environment.SetEnvironmentVariable("TECHSTORE_ADMIN_PASSWORD","Admin_Test_Password_2026!");
 
         using var scope = Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await dbContext.Database.MigrateAsync();
     }
-
+    
     async Task IAsyncLifetime.DisposeAsync()
     {
         await base.DisposeAsync();
@@ -39,5 +40,6 @@ public class TechStoreWebApplicationFactory : WebApplicationFactory<Program>, IA
         Environment.SetEnvironmentVariable("Jwt__Issuer", null);
         Environment.SetEnvironmentVariable("Jwt__Audience", null);
         Environment.SetEnvironmentVariable("Jwt__ExpiryMinutes", null);
+        Environment.SetEnvironmentVariable("TECHSTORE_ADMIN_PASSWORD", null);
     }
 }
