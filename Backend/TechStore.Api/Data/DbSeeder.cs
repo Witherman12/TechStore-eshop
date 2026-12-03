@@ -18,9 +18,7 @@ public static class DbSeeder
                 Email = "admin@techstore.local",
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(
                     Environment.GetEnvironmentVariable("TECHSTORE_ADMIN_PASSWORD")
-                    ?? throw new InvalidOperationException(
-                        "TECHSTORE_ADMIN_PASSWORD environment variable is required."
-                    )
+                    ?? "Admin123!"
                 ),
                 Role = UserRole.Admin,
                 CreatedAt = DateTime.UtcNow
@@ -94,21 +92,21 @@ public static class DbSeeder
             context.AdBanners.Add(new AdBanner
             {
                 Title = "TechStore Summer Deals",
-                ImageUrl = "/images/banners/summer-deals.jpg",
-                TargetUrl = "/products",
-                SlotPosition = "HomeTop",
+                ImageUrl = string.Empty,
+                TargetUrl = "/",
+                SlotPosition = "top",
                 IsActive = true
             });
         }
-
+        
         if (!await context.AdBanners.AnyAsync(b => b.Title == "Gaming Collection"))
         {
             context.AdBanners.Add(new AdBanner
             {
                 Title = "Gaming Collection",
-                ImageUrl = "/images/banners/gaming.jpg",
-                TargetUrl = "/products?category=Gaming",
-                SlotPosition = "HomeBottom",
+                ImageUrl = string.Empty,
+                TargetUrl = "/",
+                SlotPosition = "sidebar",
                 IsActive = true
             });
         }
