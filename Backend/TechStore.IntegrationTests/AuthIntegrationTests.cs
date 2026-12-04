@@ -5,7 +5,8 @@ using TechStore.Api.DTOs;
 
 namespace TechStore.IntegrationTests;
 
-public class AuthIntegrationTests : IClassFixture<TechStoreWebApplicationFactory>
+[Collection(nameof(TechStoreApiCollection))]
+public class AuthIntegrationTests
 {
     private readonly HttpClient _client;
 
