@@ -68,7 +68,7 @@ public static class DbSeeder
 
         foreach (var item in products)
         {
-            if (!await context.Products.AnyAsync(p => p.Name == item.Name))
+            if (!await context.Products.IgnoreQueryFilters().AnyAsync(p => p.Name == item.Name))
             {
                 var category = await context.Categories
                     .FirstAsync(c => c.Name == item.Category);
