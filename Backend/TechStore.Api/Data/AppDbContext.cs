@@ -67,6 +67,7 @@ public class AppDbContext : DbContext
         {
             entity.ToTable("Products");
             entity.HasKey(p => p.Id);
+            entity.HasQueryFilter(p => !p.IsDeleted);
 
             entity.Property(p => p.Name)
                 .IsRequired()
