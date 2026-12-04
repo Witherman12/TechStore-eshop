@@ -16,20 +16,23 @@ public class ProductService : IProductService
         ProductQueryDto query,
         CancellationToken cancellationToken)
     {
+        var page = Math.Max(1, query.Page);
+        var pageSize = query.PageSize < 1 ? 12 : query.PageSize;
+
         var (items, totalCount) = await _productRepository.GetPageAsync(
             query.Search,
             query.CategoryId,
             query.SortBy ?? "newest",
-            query.Page,
-            query.PageSize,
+            page,
+            pageSize,
             cancellationToken);
 
         return new PaginatedResponse<ProductDto>
         {
             Items = items,
             TotalCount = totalCount,
-            Page = query.Page,
-            PageSize = query.PageSize
+            Page = page,
+            PageSize = pageSize
         };
     }
 
