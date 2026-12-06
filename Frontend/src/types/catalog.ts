@@ -44,3 +44,8 @@ export interface AdBannerDto {
   targetUrl: string | null;
   slotPosition: AdSlotPosition;
 }
+
+export interface CategoryPayload {
+  name: string;
+  description: string;
+}
