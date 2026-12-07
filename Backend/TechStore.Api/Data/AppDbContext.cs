@@ -57,7 +57,11 @@ public class AppDbContext : DbContext
 
             entity.Property(c => c.Name)
                 .IsRequired()
-                .HasMaxLength(100);
+                .HasMaxLength(100)
+                .UseCollation("utf8mb4_general_ci");
+
+            entity.HasIndex(c => c.Name)
+                .IsUnique();
 
             entity.Property(c => c.Description)
                 .HasMaxLength(500);
