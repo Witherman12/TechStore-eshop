@@ -3,6 +3,8 @@ import type {
   PaginatedResponse,
   ProductDto,
   ProductQueryParams,
+  AdminProductDto,
+  ProductPayload,
 } from '../types/catalog';
 
 export const productApi = {
@@ -25,6 +27,30 @@ export const productApi = {
 
   async getProductById(id: string): Promise<ProductDto> {
     const response = await axiosClient.get<ProductDto>(`/products/${id}`);
+    return response.data;
+  },
+
+  async getAdminProducts(
+    search?: string,
+    includeDeleted = false
+  ): Promise<AdminProductDto[]> {
+    const params: Record<string, string | boolean> = { includeDeleted };
+    if (search && search.trim().length > 0) {
+      params.search = search.trim();
+    }
+    const response = await axiosClient.get<AdminProductDto[]>('/admin/products', {
+      params,
+    });
+    return response.data;
+  },
+
+  async createProduct(payload: ProductPayload): Promise<AdminProductDto> {
+    const response = await axiosClient.post<AdminProductDto>('/products', payload);
+    return response.data;
+  },
+
+  async updateProduct(id: string, payload: ProductPayload): Promise<AdminProductDto> {
+    const response = await axiosClient.put<AdminProductDto>(`/products/${id}`, payload);
     return response.data;
   },
 };

@@ -49,3 +49,26 @@ export interface CategoryPayload {
   name: string;
   description: string;
 }
+
+export interface AdminProductDto {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  stock: number;
+  imageUrl: string | null;
+  categoryId: string;
+  categoryName: string;
+  isDeleted: boolean;
+  deletedAt: string | null;
+  createdAt: string;
+}
+
+export interface ProductPayload {
+  name: string;
+  description: string;
+  price: number;
+  stock: number;
+  imageUrl: string;
+  categoryId: string;
+}
