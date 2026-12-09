@@ -1,3 +1,4 @@
+import { AdminInventoryPage } from './pages/AdminInventoryPage';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeProvider';
@@ -46,19 +47,7 @@ export function App() {
               >
                 <Route index element={<Navigate to="/admin/categories" replace />} />
                 <Route path="categories" element={<AdminCategoriesPage />} />
-                <Route
-                  path="inventory"
-                  element={
-                    <div className="rounded-2xl border border-surface-variant/40 bg-surface/80 p-8">
-                      <h1 className="font-headline text-2xl font-bold text-on-surface">
-                        Αποθήκη Προϊόντων (Σύντομα)
-                      </h1>
-                      <p className="text-sm text-on-surface-variant mt-2">
-                        Η διαχείριση αποθέματος θα υλοποιηθεί στο US-04.
-                      </p>
-                    </div>
-                  }
-                />
+                <Route path="inventory" element={<AdminInventoryPage />} />
                 <Route
                   path="orders"
                   element={
