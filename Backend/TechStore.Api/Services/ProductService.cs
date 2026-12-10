@@ -1,5 +1,6 @@
 using TechStore.Api.DTOs;
 using TechStore.Api.Repositories;
+using TechStore.Api.Entities;
 
 namespace TechStore.Api.Services;
 
@@ -41,5 +42,69 @@ public class ProductService : IProductService
         CancellationToken cancellationToken)
     {
         return _productRepository.GetByIdAsync(id, cancellationToken);
+    }
+
+    public Task<List<AdminProductDto>> GetAdminProductsAsync(
+    string? search,
+    bool includeDeleted,
+    CancellationToken cancellationToken)
+    {
+        return _productRepository.GetAdminProductsAsync(
+            search, includeDeleted, cancellationToken);
+    }
+
+    public async Task<AdminProductDto?> CreateAsync(
+    CreateProductRequestDto request,
+    CancellationToken cancellationToken)
+    {
+        if (request.CategoryId is not Guid categoryId ||
+            !await _productRepository.CategoryExistsAsync(categoryId, cancellationToken))
+        {
+            return null;
+        }
+
+        var product = new Product
+        {
+            Name = request.Name.Trim(),
+            Description = request.Description?.Trim() ?? string.Empty,
+            Price = request.Price!.Value,
+            Stock = request.Stock!.Value,
+            ImageUrl = request.ImageUrl?.Trim() ?? string.Empty,
+            CategoryId = categoryId
+        };
+
+        return await _productRepository.TryCreateAsync(product, cancellationToken);
+    }
+
+    public async Task<(ProductUpdateStatus Status, AdminProductDto? Product)> UpdateAsync(
+    Guid id,
+    UpdateProductRequestDto request,
+    CancellationToken cancellationToken)
+    {
+        var existing = await _productRepository.GetByIdAsync(id, cancellationToken);
+
+        if (existing is null)
+        {
+            return (ProductUpdateStatus.ProductNotFound, null);
+        }
+
+        if (request.CategoryId is not Guid categoryId ||
+            !await _productRepository.CategoryExistsAsync(categoryId, cancellationToken))
+        {
+            return (ProductUpdateStatus.CategoryNotFound, null);
+        }
+
+        var product = new Product
+        {
+            Id = id,
+            Name = request.Name.Trim(),
+            Description = request.Description?.Trim() ?? string.Empty,
+            Price = request.Price!.Value,
+            Stock = request.Stock!.Value,
+            ImageUrl = request.ImageUrl?.Trim() ?? string.Empty,
+            CategoryId = categoryId
+        };
+
+        return await _productRepository.TryUpdateAsync(product, cancellationToken);
     }
 }

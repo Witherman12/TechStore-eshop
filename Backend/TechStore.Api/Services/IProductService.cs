@@ -11,4 +11,18 @@ public interface IProductService
     Task<ProductDto?> GetByIdAsync(
         Guid id,
         CancellationToken cancellationToken);
+
+    Task<List<AdminProductDto>> GetAdminProductsAsync(
+    string? search,
+    bool includeDeleted,
+    CancellationToken cancellationToken);
+
+    Task<AdminProductDto?> CreateAsync(
+    CreateProductRequestDto request,
+    CancellationToken cancellationToken);
+
+    Task<(ProductUpdateStatus Status, AdminProductDto? Product)> UpdateAsync(
+    Guid id,
+    UpdateProductRequestDto request,
+    CancellationToken cancellationToken);
 }

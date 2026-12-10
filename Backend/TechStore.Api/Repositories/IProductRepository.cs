@@ -1,4 +1,5 @@
 using TechStore.Api.DTOs;
+using TechStore.Api.Entities;
 
 namespace TechStore.Api.Repositories;
 
@@ -15,4 +16,21 @@ public interface IProductRepository
     Task<ProductDto?> GetByIdAsync(
         Guid id,
         CancellationToken cancellationToken);
+
+    Task<List<AdminProductDto>> GetAdminProductsAsync(
+    string? search,
+    bool includeDeleted,
+    CancellationToken cancellationToken);
+
+    Task<bool> CategoryExistsAsync(
+    Guid categoryId,
+    CancellationToken cancellationToken);
+
+    Task<AdminProductDto?> TryCreateAsync(
+        Product product,
+        CancellationToken cancellationToken);
+
+    Task<(ProductUpdateStatus Status, AdminProductDto? Product)> TryUpdateAsync(
+    Product product,
+    CancellationToken cancellationToken);
 }

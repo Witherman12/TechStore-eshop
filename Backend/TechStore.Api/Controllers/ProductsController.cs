@@ -45,4 +45,81 @@ public class ProductsController : ControllerBase
 
         return Ok(product);
     }
+
+    [HttpGet("~/api/admin/products")]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(List<AdminProductDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<List<AdminProductDto>>> GetAdminProducts(
+    [FromQuery] string? search,
+    [FromQuery] bool includeDeleted = false,
+    CancellationToken cancellationToken = default)
+    {
+        var products = await _productService.GetAdminProductsAsync(
+            search, includeDeleted, cancellationToken);
+
+        return Ok(products);
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(AdminProductDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<AdminProductDto>> CreateProduct(
+    [FromBody] CreateProductRequestDto request,
+    CancellationToken cancellationToken)
+    {
+        var created = await _productService.CreateAsync(request, cancellationToken);
+
+        if (created is null)
+        {
+            ModelState.AddModelError(
+                nameof(request.CategoryId),
+                "Η επιλεγμένη κατηγορία δεν υπάρχει.");
+
+            return ValidationProblem(ModelState);
+        }
+
+        return CreatedAtAction(
+            nameof(GetProductById),
+            new { id = created.Id },
+            created);
+    }
+
+    [HttpPut("{id:guid}")]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(AdminProductDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponseDto), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AdminProductDto>> UpdateProduct(
+    Guid id,
+    [FromBody] UpdateProductRequestDto request,
+    CancellationToken cancellationToken)
+    {
+        var result = await _productService.UpdateAsync(id, request, cancellationToken);
+
+        switch (result.Status)
+        {
+            case ProductUpdateStatus.Updated:
+                return Ok(result.Product);
+
+            case ProductUpdateStatus.ProductNotFound:
+                return NotFound(new ErrorResponseDto("Το προϊόν δεν βρέθηκε."));
+
+            case ProductUpdateStatus.CategoryNotFound:
+                ModelState.AddModelError(
+                    nameof(request.CategoryId),
+                    "Η επιλεγμένη κατηγορία δεν υπάρχει.");
+
+                return ValidationProblem(ModelState);
+
+            default:
+                throw new InvalidOperationException("Μη αναμενόμενο αποτέλεσμα ενημέρωσης.");
+        }
+    }
 }
