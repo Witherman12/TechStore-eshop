@@ -101,7 +101,16 @@ public class ProductsController : ControllerBase
     [FromBody] UpdateProductRequestDto request,
     CancellationToken cancellationToken)
     {
-        var result = await _productService.UpdateAsync(id, request, cancellationToken);
+        (ProductUpdateStatus Status, AdminProductDto? Product) result;
+
+        try
+        {
+            result = await _productService.UpdateAsync(id, request, cancellationToken);
+        }
+        catch (KeyNotFoundException)
+        {
+            result = (ProductUpdateStatus.ProductNotFound, null);
+        }
 
         switch (result.Status)
         {
