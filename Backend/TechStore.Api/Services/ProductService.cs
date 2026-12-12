@@ -1,6 +1,7 @@
 using TechStore.Api.DTOs;
 using TechStore.Api.Repositories;
 using TechStore.Api.Entities;
+using System.ComponentModel.DataAnnotations;
 
 namespace TechStore.Api.Services;
 
@@ -57,6 +58,8 @@ public class ProductService : IProductService
     CreateProductRequestDto request,
     CancellationToken cancellationToken)
     {
+        ValidateRequest(request);
+
         if (request.CategoryId is not Guid categoryId ||
             !await _productRepository.CategoryExistsAsync(categoryId, cancellationToken))
         {
@@ -81,11 +84,13 @@ public class ProductService : IProductService
     UpdateProductRequestDto request,
     CancellationToken cancellationToken)
     {
+        ValidateRequest(request);
+
         var existing = await _productRepository.GetByIdAsync(id, cancellationToken);
 
         if (existing is null)
         {
-            return (ProductUpdateStatus.ProductNotFound, null);
+            throw new KeyNotFoundException("Το προϊόν δεν βρέθηκε.");
         }
 
         if (request.CategoryId is not Guid categoryId ||
@@ -105,6 +110,18 @@ public class ProductService : IProductService
             CategoryId = categoryId
         };
 
-        return await _productRepository.TryUpdateAsync(product, cancellationToken);
+        var result = await _productRepository.TryUpdateAsync(product, cancellationToken);
+
+        if (result.Status == ProductUpdateStatus.ProductNotFound)
+        {
+            throw new KeyNotFoundException("Το προϊόν δεν βρέθηκε.");
+        }
+
+        return result;
+    }
+
+    private static void ValidateRequest(CreateProductRequestDto request)
+    {
+        Validator.ValidateObject(request, new ValidationContext(request), validateAllProperties: true);
     }
 }
