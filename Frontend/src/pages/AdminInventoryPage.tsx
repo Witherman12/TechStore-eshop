@@ -229,9 +229,9 @@ export function AdminInventoryPage() {
         trimmedImageUrl,
       };
     }
-    if (trimmedDescription.length > 2000) {
+    if (trimmedDescription.length > 1000) {
       return {
-        error: 'Η περιγραφή δεν μπορεί να υπερβαίνει τους 2000 χαρακτήρες.',
+        error: 'Η περιγραφή δεν μπορεί να υπερβαίνει τους 1000 χαρακτήρες.',
         parsedPrice,
         parsedStock,
         trimmedName,
@@ -276,6 +276,16 @@ export function AdminInventoryPage() {
     if (trimmedImageUrl && !isValidHttpUrl(trimmedImageUrl)) {
       return {
         error: 'Το URL εικόνας πρέπει να ξεκινάει με http:// ή https://.',
+        parsedPrice,
+        parsedStock,
+        trimmedName,
+        trimmedDescription,
+        trimmedImageUrl,
+      };
+    }
+    if (trimmedImageUrl.length > 500) {
+      return {
+        error: 'Το URL εικόνας δεν μπορεί να υπερβαίνει τους 500 χαρακτήρες.',
         parsedPrice,
         parsedStock,
         trimmedName,
@@ -731,6 +741,7 @@ export function AdminInventoryPage() {
                         type="url"
                         value={imageUrl}
                         onChange={(e) => setImageUrl(e.target.value)}
+                        maxLength={500}
                         placeholder="https://example.com/product.jpg"
                         disabled={isSubmitting}
                         className="w-full rounded-xl border border-surface-variant/50 bg-surface-variant/15 px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary"
@@ -779,13 +790,13 @@ export function AdminInventoryPage() {
                     rows={3}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    maxLength={2000}
+                    maxLength={1000}
                     placeholder="Τεχνικά χαρακτηριστικά και σύντομη περιγραφή..."
                     disabled={isSubmitting}
                     className="w-full rounded-xl border border-surface-variant/50 bg-surface-variant/15 px-3.5 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary resize-none"
                   />
                   <p className="mt-1 text-xs text-on-surface-variant text-right">
-                    {description.trim().length}/2000
+                    {description.trim().length}/1000 χαρακτήρες
                   </p>
                 </div>
               </div>
