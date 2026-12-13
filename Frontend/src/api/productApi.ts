@@ -53,4 +53,15 @@ export const productApi = {
     const response = await axiosClient.put<AdminProductDto>(`/products/${id}`, payload);
     return response.data;
   },
+
+  async softDeleteProduct(id: string): Promise<void> {
+    await axiosClient.delete(`/products/${id}`);
+  },
+
+  async restoreProduct(id: string): Promise<AdminProductDto> {
+    const response = await axiosClient.patch<AdminProductDto>(
+      `/products/${id}/restore`
+    );
+    return response.data;
+  },
 };
