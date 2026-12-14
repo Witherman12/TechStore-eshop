@@ -538,7 +538,7 @@ export function AdminInventoryPage() {
 
   function renderActionButtons(product: AdminProductDto, fullWidth = false) {
     const isRestoringThis = restoringId === product.id;
-    const widthClass = fullWidth ? 'w-full 2xl:w-auto' : '';
+    const widthClass = fullWidth ? 'w-full' : '';
 
     if (product.isDeleted) {
       return (
@@ -887,7 +887,7 @@ export function AdminInventoryPage() {
                         </td>
 
                         <td className="py-3 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex flex-col 2xl:flex-row items-stretch 2xl:items-center justify-end gap-1.5 min-w-[132px] 2xl:min-w-0">
+                          <div className="inline-flex flex-col items-stretch justify-end gap-1.5 w-[138px]">
                             {renderActionButtons(product, true)}
                           </div>
                         </td>
