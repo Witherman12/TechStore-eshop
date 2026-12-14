@@ -125,22 +125,36 @@ public class ProductService : IProductService
         Validator.ValidateObject(request, new ValidationContext(request), validateAllProperties: true);
     }
 
-    public Task<bool> SoftDeleteAsync(
+    public async Task<bool> SoftDeleteAsync(
     Guid id,
     CancellationToken cancellationToken)
     {
-        return _productRepository.SoftDeleteAsync(
+        var deleted = await _productRepository.SoftDeleteAsync(
             id,
             DateTime.UtcNow,
             cancellationToken);
+
+        if (!deleted)
+        {
+            throw new KeyNotFoundException("Το προϊόν δεν βρέθηκε.");
+        }
+
+        return true;
     }
 
-    public Task<AdminProductDto?> RestoreAsync(
+    public async Task<AdminProductDto?> RestoreAsync(
         Guid id,
         CancellationToken cancellationToken)
     {
-        return _productRepository.RestoreAsync(
+        var restored = await _productRepository.RestoreAsync(
             id,
             cancellationToken);
+
+        if (restored is null)
+        {
+            throw new KeyNotFoundException("Το προϊόν δεν βρέθηκε.");
+        }
+
+        return restored;
     }
 }
