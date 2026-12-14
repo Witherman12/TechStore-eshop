@@ -124,4 +124,23 @@ public class ProductService : IProductService
     {
         Validator.ValidateObject(request, new ValidationContext(request), validateAllProperties: true);
     }
+
+    public Task<bool> SoftDeleteAsync(
+    Guid id,
+    CancellationToken cancellationToken)
+    {
+        return _productRepository.SoftDeleteAsync(
+            id,
+            DateTime.UtcNow,
+            cancellationToken);
+    }
+
+    public Task<AdminProductDto?> RestoreAsync(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        return _productRepository.RestoreAsync(
+            id,
+            cancellationToken);
+    }
 }

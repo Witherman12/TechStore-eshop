@@ -131,4 +131,46 @@ public class ProductsController : ControllerBase
                 throw new InvalidOperationException("Μη αναμενόμενο αποτέλεσμα ενημέρωσης.");
         }
     }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponseDto), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SoftDeleteProduct(
+    Guid id,
+    CancellationToken cancellationToken)
+    {
+        var deleted = await _productService.SoftDeleteAsync(
+            id, cancellationToken);
+
+        if (!deleted)
+        {
+            return NotFound(new ErrorResponseDto("Το προϊόν δεν βρέθηκε."));
+        }
+
+        return NoContent();
+    }
+
+    [HttpPatch("{id:guid}/restore")]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(AdminProductDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponseDto), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AdminProductDto>> RestoreProduct(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var restored = await _productService.RestoreAsync(
+            id, cancellationToken);
+
+        if (restored is null)
+        {
+            return NotFound(new ErrorResponseDto("Το προϊόν δεν βρέθηκε."));
+        }
+
+        return Ok(restored);
+    }
 }
