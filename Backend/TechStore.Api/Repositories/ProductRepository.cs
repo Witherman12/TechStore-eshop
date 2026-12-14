@@ -210,4 +210,45 @@ public class ProductRepository : IProductRepository
         await transaction.CommitAsync(cancellationToken);
         return (ProductUpdateStatus.Updated, updated);
     }
+
+    public async Task<bool> SoftDeleteAsync(
+    Guid id,
+    DateTime deletedAt,
+    CancellationToken cancellationToken)
+    {
+        var affectedRows = await _context.Products
+            .Where(product => product.Id == id)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(product => product.IsDeleted, true)
+                .SetProperty(product => product.DeletedAt, deletedAt),
+                cancellationToken);
+
+        return affectedRows > 0;
+    }
+
+    public async Task<AdminProductDto?> RestoreAsync(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        var query = _context.Products
+            .IgnoreQueryFilters()
+            .Where(product => product.Id == id);
+
+        await query.ExecuteUpdateAsync(setters => setters
+            .SetProperty(product => product.IsDeleted, false)
+            .SetProperty(product => product.DeletedAt, (DateTime?)null),
+            cancellationToken);
+
+        var restored = await query
+            .AsNoTracking()
+            .Select(ToAdminDto)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return restored;
+    }
 }

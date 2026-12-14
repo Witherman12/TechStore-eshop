@@ -33,4 +33,13 @@ public interface IProductRepository
     Task<(ProductUpdateStatus Status, AdminProductDto? Product)> TryUpdateAsync(
     Product product,
     CancellationToken cancellationToken);
+
+    Task<bool> SoftDeleteAsync(
+    Guid id,
+    DateTime deletedAt,
+    CancellationToken cancellationToken);
+
+    Task<AdminProductDto?> RestoreAsync(
+        Guid id,
+        CancellationToken cancellationToken);
 }

@@ -25,4 +25,12 @@ public interface IProductService
     Guid id,
     UpdateProductRequestDto request,
     CancellationToken cancellationToken);
+
+    Task<bool> SoftDeleteAsync(
+    Guid id,
+    CancellationToken cancellationToken);
+
+    Task<AdminProductDto?> RestoreAsync(
+        Guid id,
+        CancellationToken cancellationToken);
 }
