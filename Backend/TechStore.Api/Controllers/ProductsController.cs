@@ -142,15 +142,16 @@ public class ProductsController : ControllerBase
     Guid id,
     CancellationToken cancellationToken)
     {
-        var deleted = await _productService.SoftDeleteAsync(
-            id, cancellationToken);
+        try
+        {
+            await _productService.SoftDeleteAsync(id, cancellationToken);
 
-        if (!deleted)
+            return NoContent();
+        }
+        catch (KeyNotFoundException)
         {
             return NotFound(new ErrorResponseDto("Το προϊόν δεν βρέθηκε."));
         }
-
-        return NoContent();
     }
 
     [HttpPatch("{id:guid}/restore")]
@@ -163,14 +164,16 @@ public class ProductsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
-        var restored = await _productService.RestoreAsync(
-            id, cancellationToken);
+        try
+        {
+            var restored = await _productService.RestoreAsync(
+                id, cancellationToken);
 
-        if (restored is null)
+            return Ok(restored);
+        }
+        catch (KeyNotFoundException)
         {
             return NotFound(new ErrorResponseDto("Το προϊόν δεν βρέθηκε."));
         }
-
-        return Ok(restored);
     }
 }
