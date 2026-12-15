@@ -17,6 +17,10 @@ public class AppDbContext : DbContext
 
     public DbSet<AdBanner> AdBanners => Set<AdBanner>();
 
+    public DbSet<Order> Orders => Set<Order>();
+
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -97,6 +101,64 @@ public class AppDbContext : DbContext
             entity.HasOne(p => p.Category)
                 .WithMany(c => c.Products)
                 .HasForeignKey(p => p.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Order>(entity =>
+        {
+            entity.ToTable("Orders");
+            entity.HasKey(o => o.Id);
+
+            entity.Property(o => o.TotalAmount)
+                .HasPrecision(20, 2)
+                .IsRequired();
+
+            entity.Property(o => o.Status)
+                .IsRequired()
+                .HasConversion<string>()
+                .HasMaxLength(20);
+
+            entity.Property(o => o.ShippingAddress)
+                .HasColumnType("text")
+                .IsRequired();
+
+            entity.Property(o => o.Phone)
+                .HasColumnType("text")
+                .IsRequired();
+
+            entity.Property(o => o.CreatedAt)
+                .IsRequired();
+
+            entity.HasOne(o => o.User)
+                .WithMany()
+                .HasForeignKey(o => o.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OrderItem>(entity =>
+        {
+            entity.ToTable("OrderItems");
+            entity.HasKey(i => i.Id);
+
+            entity.Property(i => i.ProductName)
+                .IsRequired()
+                .HasMaxLength(150);
+
+            entity.Property(i => i.UnitPrice)
+                .HasPrecision(10, 2)
+                .IsRequired();
+
+            entity.Property(i => i.Quantity)
+                .IsRequired();
+
+            entity.HasOne(i => i.Order)
+                .WithMany(o => o.Items)
+                .HasForeignKey(i => i.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<Product>()
+                .WithMany()
+                .HasForeignKey(i => i.ProductId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
