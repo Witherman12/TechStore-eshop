@@ -3,6 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TechStore.Api.Data;
 using Testcontainers.MySql;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using System.Security.Cryptography;
 
 namespace TechStore.IntegrationTests;
 
@@ -13,6 +16,23 @@ public class TechStoreWebApplicationFactory : WebApplicationFactory<Program>, IA
         .WithUsername("testuser")
         .WithPassword("testpass")
         .Build();
+
+    private readonly string _piiTestKey =
+    Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+
+        builder.ConfigureAppConfiguration((_, configuration) =>
+        {
+            configuration.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["PiiEncryption:Key"] = _piiTestKey
+                });
+        });
+    }
 
     public async Task InitializeAsync()
     {
