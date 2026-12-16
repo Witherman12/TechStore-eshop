@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { productApi } from '../api/productApi';
 import { AdSlot } from '../components/AdSlot';
+import { useCart } from '../context/useCart';
 import type { ProductDto } from '../types/catalog';
 
 const priceFormatter = new Intl.NumberFormat('el-GR', {
@@ -12,6 +13,7 @@ const priceFormatter = new Intl.NumberFormat('el-GR', {
 
 export function ProductDetailsPage() {
   const { id } = useParams<{ id: string }>();
+  const { addItem, getItemQuantity } = useCart();
 
   const [product, setProduct] = useState<ProductDto | null>(null);
   const [loading, setLoading] = useState(Boolean(id));
@@ -19,6 +21,7 @@ export function ProductDetailsPage() {
   const [error, setError] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [addedFeedback, setAddedFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -30,6 +33,7 @@ export function ProductDetailsPage() {
       setError(null);
       setNotFound(false);
       setImageError(false);
+      setAddedFeedback(null);
 
       try {
         const data = await productApi.getProductById(productId);
@@ -123,7 +127,24 @@ export function ProductDetailsPage() {
   }
 
   const inStock = product.stock > 0;
-  const maxQty = Math.max(1, product.stock);
+  const inCartQty = getItemQuantity(product.id);
+  const remainingStock = Math.max(0, product.stock - inCartQty);
+  const canAddMore = inStock && remainingStock > 0;
+  const effectiveQuantity = canAddMore ? Math.min(quantity, remainingStock) : 0;
+
+  function handleAddToCart() {
+    if (!product || !canAddMore || effectiveQuantity <= 0) return;
+
+    const result = addItem(product, effectiveQuantity);
+    if (result.added > 0) {
+      setAddedFeedback(
+        result.added === 1
+          ? 'Προστέθηκε 1 τεμ. στο καλάθι.'
+          : `Προστέθηκαν ${result.added} τεμ. στο καλάθι.`
+      );
+      setQuantity(1);
+    }
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 flex flex-col gap-8">
@@ -249,27 +270,29 @@ export function ProductDetailsPage() {
               </div>
             </div>
 
-            {/* Quantity & Cart Action (έτοιμο να κουμπώσει στο CartContext του TES-6) */}
+            {/* Quantity & Cart Action */}
             <div className="pt-5 border-t border-surface-variant/30 flex flex-col gap-3">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                 <div className="flex items-center justify-between border border-surface-variant/40 rounded-xl bg-surface-container-low p-1 w-full sm:w-36 h-12">
                   <button
                     type="button"
                     aria-label="Μείωση ποσότητας"
-                    disabled={!inStock || quantity <= 1}
+                    disabled={!canAddMore || effectiveQuantity <= 1}
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     className="w-10 h-10 flex items-center justify-center rounded-lg bg-surface-container text-on-surface hover:bg-surface-container-high disabled:opacity-40 transition-colors cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-base">remove</span>
                   </button>
                   <span className="w-10 text-center font-headline font-bold text-on-surface tabular-nums">
-                    {inStock ? quantity : 0}
+                    {effectiveQuantity}
                   </span>
                   <button
                     type="button"
                     aria-label="Αύξηση ποσότητας"
-                    disabled={!inStock || quantity >= maxQty}
-                    onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
+                    disabled={!canAddMore || effectiveQuantity >= remainingStock}
+                    onClick={() =>
+                      setQuantity((q) => Math.min(remainingStock, q + 1))
+                    }
                     className="w-10 h-10 flex items-center justify-center rounded-lg bg-surface-container text-on-surface hover:bg-surface-container-high disabled:opacity-40 transition-colors cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-base">add</span>
@@ -278,17 +301,60 @@ export function ProductDetailsPage() {
 
                 <button
                   type="button"
-                  disabled={!inStock}
+                  disabled={!canAddMore}
+                  onClick={handleAddToCart}
                   className="flex-1 h-12 bg-primary-container hover:bg-inverse-primary disabled:bg-surface-container-highest disabled:text-outline disabled:cursor-not-allowed text-on-primary-container font-semibold px-6 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-xl">
                     add_shopping_cart
                   </span>
                   <span>
-                    {inStock ? 'Προσθήκη στο Καλάθι' : 'Μη διαθέσιμο απόθεμα'}
+                    {!inStock
+                      ? 'Μη διαθέσιμο απόθεμα'
+                      : !canAddMore
+                        ? 'Μέγιστο απόθεμα στο καλάθι'
+                        : 'Προσθήκη στο Καλάθι'}
                   </span>
                 </button>
               </div>
+
+              {inCartQty > 0 && (
+                <p className="text-xs text-on-surface-variant flex items-center justify-between gap-2">
+                  <span>
+                    Στο καλάθι σας:{' '}
+                    <strong className="text-on-surface">{inCartQty} τεμ.</strong>
+                    {remainingStock > 0
+                      ? ` (μπορείτε να προσθέσετε έως ${remainingStock} ακόμη)`
+                      : ' (έχει καλυφθεί το διαθέσιμο απόθεμα)'}
+                  </span>
+                  <Link
+                    to="/cart"
+                    className="text-primary font-semibold hover:underline shrink-0"
+                  >
+                    Προβολή καλαθιού →
+                  </Link>
+                </p>
+              )}
+
+              {addedFeedback && (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[18px]">
+                      check_circle
+                    </span>
+                    <span>{addedFeedback}</span>
+                  </div>
+                  <Link
+                    to="/cart"
+                    className="font-semibold underline hover:opacity-80 shrink-0"
+                  >
+                    Μετάβαση στο καλάθι
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         </div>

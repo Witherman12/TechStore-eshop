@@ -1,9 +1,11 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
+import { useCart } from '../context/useCart';
 import { useTheme } from '../context/themeContext';
 
 export function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
+  const { totalItems } = useCart();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -61,12 +63,19 @@ export function Navbar() {
 
           <Link
             to="/cart"
-            aria-label="Καλάθι αγορών"
+            aria-label={`Καλάθι αγορών (${totalItems} είδη)`}
             className="relative p-2 rounded-lg bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
           >
             <span className="material-symbols-outlined block text-[20px]">shopping_cart</span>
-            <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary-container text-[11px] text-on-primary-container font-bold">
-              0
+            <span
+              data-testid="cart-badge"
+              className={`absolute -top-1 -right-1 flex min-w-5 h-5 px-1 items-center justify-center rounded-full text-[11px] font-bold transition-colors ${
+                totalItems > 0
+                  ? 'bg-primary-container text-on-primary-container'
+                  : 'bg-surface-container-highest text-on-surface-variant'
+              }`}
+            >
+              {totalItems > 99 ? '99+' : totalItems}
             </span>
           </Link>
 
