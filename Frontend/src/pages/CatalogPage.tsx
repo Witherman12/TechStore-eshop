@@ -5,6 +5,7 @@ import { productApi } from '../api/productApi';
 import { categoryApi } from '../api/categoryApi';
 import { AdSlot } from '../components/AdSlot';
 import { ProductCardSkeleton } from '../components/ProductCardSkeleton';
+import { useCart } from '../context/useCart';
 import type {
   CategoryDto,
   ProductDto,
@@ -26,6 +27,7 @@ const priceFormatter = new Intl.NumberFormat('el-GR', {
 export function CatalogPage() {
   const location = useLocation();
   const flashState = (location.state as FlashState | null) ?? null;
+  const { addItem, getItemQuantity } = useCart();
 
   const [dismissedFlashKey, setDismissedFlashKey] = useState<string | null>(null);
   const [categories, setCategories] = useState<CategoryDto[]>([]);
@@ -43,6 +45,7 @@ export function CatalogPage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [lastAdded, setLastAdded] = useState<{ id: string; tick: number } | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -54,6 +57,15 @@ export function CatalogPage() {
     }, 350);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
+
+  // Επαναφορά σύντομου feedback προσθήκης στο καλάθι
+  useEffect(() => {
+    if (!lastAdded) return;
+    const timer = window.setTimeout(() => {
+      setLastAdded(null);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [lastAdded]);
 
   // Keyboard shortcut Ctrl+K / Cmd+K για γρήγορη αναζήτηση
   useEffect(() => {
@@ -146,6 +158,16 @@ export function CatalogPage() {
     setSelectedCategory('');
     setSortBy('newest');
     setPage(1);
+  };
+
+  const handleQuickAddToCart = (product: ProductDto) => {
+    const result = addItem(product, 1);
+    if (result.added > 0) {
+      setLastAdded((prev) => ({
+        id: product.id,
+        tick: (prev?.tick ?? 0) + 1,
+      }));
+    }
   };
 
   const showFlash =
@@ -367,6 +389,9 @@ export function CatalogPage() {
               >
                 {products.map((product) => {
                   const inStock = product.stock > 0;
+                  const inCartQty = getItemQuantity(product.id);
+                  const canAddMore = inStock && inCartQty < product.stock;
+                  const justAdded = lastAdded?.id === product.id;
                   const showPlaceholder =
                     !product.imageUrl || Boolean(brokenImages[product.id]);
 
@@ -434,36 +459,61 @@ export function CatalogPage() {
                         </div>
                       </div>
 
-                      <div className="p-4 pt-0 flex flex-col gap-3">
-                        <div className="flex items-baseline justify-between">
+                      <div className="p-4 pt-0 flex flex-col gap-2.5">
+                        <div className="flex items-baseline justify-between gap-2">
                           <span className="font-headline text-xl font-bold text-secondary tabular-nums">
                             {priceFormatter.format(product.price)}
                           </span>
-                          <span className="text-xs text-on-surface-variant">
-                            {inStock ? `${product.stock} τεμ.` : 'Μη διαθέσιμο'}
-                          </span>
+                          <div className="flex items-center gap-1.5 text-xs">
+                            {inCartQty > 0 && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-semibold">
+                                Στο καλάθι: {inCartQty}
+                              </span>
+                            )}
+                            <span className="text-on-surface-variant">
+                              {inStock ? `${product.stock} τεμ.` : 'Μη διαθέσιμο'}
+                            </span>
+                          </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2">
-                          <Link
-                            to={`/products/${product.id}`}
-                            className="py-2 px-3 rounded-lg bg-surface-container border border-surface-variant/40 text-xs font-semibold text-on-surface hover:bg-surface-container-high transition-colors text-center"
-                          >
-                            Λεπτομέρειες
-                          </Link>
-                          <Link
-                            to={`/products/${product.id}`}
-                            aria-disabled={!inStock}
-                            className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors ${
-                              inStock
-                                ? 'bg-primary-container text-on-primary-container hover:bg-inverse-primary'
-                                : 'bg-surface-container-highest text-outline pointer-events-none opacity-60'
+                        <div className="flex flex-col gap-2">
+                          <button
+                            type="button"
+                            disabled={!canAddMore}
+                            onClick={() => handleQuickAddToCart(product)}
+                            className={`w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                              !canAddMore
+                                ? 'bg-surface-container-highest text-outline cursor-not-allowed opacity-70'
+                                : justAdded
+                                  ? 'bg-emerald-600 text-white hover:bg-emerald-500 cursor-pointer'
+                                  : 'bg-primary-container text-on-primary-container hover:bg-inverse-primary cursor-pointer'
                             }`}
                           >
                             <span className="material-symbols-outlined text-[16px]">
-                              {inStock ? 'visibility' : 'block'}
+                              {!inStock
+                                ? 'block'
+                                : !canAddMore
+                                  ? 'inventory'
+                                  : justAdded
+                                    ? 'check'
+                                    : 'add_shopping_cart'}
                             </span>
-                            <span>{inStock ? 'Προβολή' : 'Εξαντλήθηκε'}</span>
+                            <span>
+                              {!inStock
+                                ? 'Εξαντλήθηκε'
+                                : !canAddMore
+                                  ? 'Μέγιστο στο καλάθι'
+                                  : justAdded
+                                    ? 'Προστέθηκε στο καλάθι'
+                                    : 'Προσθήκη στο καλάθι'}
+                            </span>
+                          </button>
+
+                          <Link
+                            to={`/products/${product.id}`}
+                            className="w-full py-1.5 px-3 rounded-lg bg-surface-container border border-surface-variant/40 text-xs font-semibold text-on-surface hover:bg-surface-container-high transition-colors text-center"
+                          >
+                            Λεπτομέρειες
                           </Link>
                         </div>
                       </div>
