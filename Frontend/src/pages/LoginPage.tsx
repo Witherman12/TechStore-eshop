@@ -1,7 +1,18 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/useAuth';
+
+interface LoginLocationState {
+  from?: string;
+}
+
+function getSafeRedirectPath(from: unknown): string | null {
+  if (typeof from !== 'string') return null;
+  if (!from.startsWith('/') || from.startsWith('//')) return null;
+  if (from === '/login' || from === '/register') return null;
+  return from;
+}
 
 export function LoginPage() {
   const [username, setUsername] = useState('');
@@ -12,6 +23,10 @@ export function LoginPage() {
 
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTo = getSafeRedirectPath(
+    (location.state as LoginLocationState | null)?.from
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -25,9 +40,13 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const res = await login({ username: username.trim(), password });
-      navigate('/', {
-        state: { successMessage: `Επιτυχής σύνδεση! Καλώς ήρθες, ${res.username}.` },
-      });
+      if (redirectTo) {
+        navigate(redirectTo, { replace: true });
+      } else {
+        navigate('/', {
+          state: { successMessage: `Επιτυχής σύνδεση! Καλώς ήρθες, ${res.username}.` },
+        });
+      }
     } catch (err) {
       if (axios.isAxiosError(err)) {
         const apiMsg = (err.response?.data as { message?: string } | undefined)?.message;
@@ -72,12 +91,29 @@ export function LoginPage() {
           </span>
           <Link
             to="/register"
+            state={location.state}
             className="flex-1 py-2 px-3 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
           >
             <span className="material-symbols-outlined text-base">person_add</span>
             <span>Εγγραφή</span>
           </Link>
         </div>
+
+        {/* Info Banner όταν ήρθε από /checkout */}
+        {redirectTo === '/checkout' && !error && (
+          <div
+            role="status"
+            className="mt-4 bg-primary-container/15 border border-primary/30 text-on-surface rounded-xl p-3 flex items-start gap-2.5 text-xs"
+          >
+            <span className="material-symbols-outlined text-primary text-[18px] mt-0.5 shrink-0">
+              shopping_cart_checkout
+            </span>
+            <p className="leading-snug">
+              Συνδεθείτε για να ολοκληρώσετε την παραγγελία σας. Το καλάθι σας
+              παραμένει αποθηκευμένο.
+            </p>
+          </div>
+        )}
 
         {/* Error Alert (διατηρεί .alert-error για το auth.spec.ts) */}
         {error && (
@@ -164,7 +200,11 @@ export function LoginPage() {
 
         <p className="mt-6 text-center text-sm text-on-surface-variant">
           Δεν έχεις λογαριασμό;{' '}
-          <Link to="/register" className="text-primary hover:underline font-semibold">
+          <Link
+            to="/register"
+            state={location.state}
+            className="text-primary hover:underline font-semibold"
+          >
             Εγγραφή
           </Link>
         </p>

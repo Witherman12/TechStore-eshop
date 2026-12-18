@@ -4,9 +4,12 @@ import { CartProvider } from './context/CartContext';
 import { ThemeProvider } from './context/ThemeProvider';
 import { MainLayout } from './components/MainLayout';
 import { AdminLayout } from './components/AdminLayout';
+import { ProtectedRoute } from './components/ProtectedRoute';
 import { AdminRoute } from './components/AdminRoute';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductDetailsPage } from './pages/ProductDetailsPage';
+import { CartPage } from './pages/CartPage';
+import { CheckoutPage } from './pages/CheckoutPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { AdminCategoriesPage } from './pages/AdminCategoriesPage';
@@ -24,15 +27,13 @@ export function App() {
                 <Route path="/products/:id" element={<ProductDetailsPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
-
+                <Route path="/cart" element={<CartPage />} />
                 <Route
-                  path="/cart"
+                  path="/checkout"
                   element={
-                    <div className="max-w-7xl mx-auto px-4 sm:px-8 py-12">
-                      <h1 className="font-headline text-2xl font-bold">
-                        Καλάθι Αγορών (Σύντομα)
-                      </h1>
-                    </div>
+                    <ProtectedRoute>
+                      <CheckoutPage />
+                    </ProtectedRoute>
                   }
                 />
 
