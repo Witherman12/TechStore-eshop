@@ -2,6 +2,7 @@ namespace TechStore.Api.Entities;
 
 public class User
 {
+    public const string AnonymizedPasswordHash = "!ANONYMIZED!";
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Username { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
