@@ -15,7 +15,7 @@ export function Navbar() {
   };
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `px-4 py-1.5 text-sm font-semibold rounded-lg transition-all ${
+    `px-4 py-1.5 text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${
       isActive
         ? 'bg-primary-container text-on-primary-container shadow-sm'
         : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
@@ -39,6 +39,11 @@ export function Navbar() {
             <NavLink to="/" end className={navLinkClass}>
               Κατάλογος
             </NavLink>
+            {isAuthenticated && (
+              <NavLink to="/orders" className={navLinkClass}>
+                Οι Παραγγελίες μου
+              </NavLink>
+            )}
             {isAuthenticated && user?.role === 'Admin' && (
               <NavLink to="/admin/categories" className={navLinkClass}>
                 Admin Panel
@@ -108,7 +113,7 @@ export function Navbar() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold text-on-surface-variant hover:text-error hover:bg-surface-container-high transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">logout</span>
-                <span>Αποσύνδεση</span>
+                <span className="hidden sm:inline">Αποσύνδεση</span>
               </button>
             </div>
           ) : (
@@ -129,6 +134,26 @@ export function Navbar() {
           )}
         </div>
       </div>
+
+      {/* Mobile Navigation Strip */}
+      <nav
+        aria-label="Κινητή πλοήγηση"
+        className="md:hidden border-t border-surface-variant/30 px-4 py-2 flex items-center gap-1.5 overflow-x-auto bg-surface/95"
+      >
+        <NavLink to="/" end className={navLinkClass}>
+          Κατάλογος
+        </NavLink>
+        {isAuthenticated && (
+          <NavLink to="/orders" className={navLinkClass}>
+            Οι Παραγγελίες μου
+          </NavLink>
+        )}
+        {isAuthenticated && user?.role === 'Admin' && (
+          <NavLink to="/admin/categories" className={navLinkClass}>
+            Admin Panel
+          </NavLink>
+        )}
+      </nav>
     </header>
   );
 }

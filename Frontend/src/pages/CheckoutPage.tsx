@@ -244,6 +244,15 @@ export function CheckoutPage() {
 
           <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-4 border-t border-surface-variant/30">
             <Link
+              to="/orders"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-surface-container-low hover:bg-surface-container-high border border-surface-variant/40 text-on-surface text-sm font-semibold transition-colors"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                receipt_long
+              </span>
+              <span>Οι Παραγγελίες μου</span>
+            </Link>
+            <Link
               to="/"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-container text-on-primary-container hover:bg-inverse-primary text-sm font-semibold transition-colors shadow-sm"
             >
