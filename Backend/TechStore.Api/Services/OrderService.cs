@@ -120,7 +120,27 @@ public class OrderService : IOrderService
 
         await _orderRepository.SaveOrderAsync(order, cancellationToken);
 
-        var response = new OrderResponseDto
+        var response = ToResponseDto(order);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return (response, null);
+    }
+
+    public async Task<List<OrderResponseDto>> GetMyOrdersAsync(
+    Guid userId,
+    CancellationToken cancellationToken)
+    {
+        var orders = await _orderRepository.GetByUserIdAsync(
+            userId,
+            cancellationToken);
+
+        return orders.Select(ToResponseDto).ToList();
+    }
+
+    private OrderResponseDto ToResponseDto(Order order)
+    {
+        return new OrderResponseDto
         {
             Id = order.Id,
             Status = order.Status.ToString(),
@@ -128,7 +148,8 @@ public class OrderService : IOrderService
             ShippingAddress = _piiEncryptionService.Decrypt(
                 order.ShippingAddress),
             Phone = _piiEncryptionService.Decrypt(order.Phone),
-            CreatedAt = order.CreatedAt,
+            CreatedAt = DateTime.SpecifyKind(
+                order.CreatedAt, DateTimeKind.Utc),
             Items = order.Items.Select(item => new OrderItemResponseDto
             {
                 ProductId = item.ProductId,
@@ -137,9 +158,68 @@ public class OrderService : IOrderService
                 Quantity = item.Quantity
             }).ToList()
         };
+    }
+
+    public async Task<(OrderCancelStatus Status, OrderResponseDto? Order)> CancelAsync(
+    Guid orderId,
+    Guid userId,
+    CancellationToken cancellationToken)
+    {
+        await using var transaction =
+            await _orderRepository.BeginTransactionAsync(cancellationToken);
+
+        var order = await _orderRepository.GetByIdWithItemsAsync(
+            orderId,
+            cancellationToken);
+
+        if (order is null)
+        {
+            return (OrderCancelStatus.NotFound, null);
+        }
+
+        if (order.UserId != userId)
+        {
+            return (OrderCancelStatus.Forbidden, null);
+        }
+
+        if (order.Status != OrderStatus.Pending)
+        {
+            return (OrderCancelStatus.NotPending, null);
+        }
+
+        var cancelled = await _orderRepository.TryCancelAsync(
+            orderId,
+            userId,
+            cancellationToken);
+
+        if (!cancelled)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+
+            return (OrderCancelStatus.NotPending, null);
+        }
+
+        foreach (var item in order.Items.OrderBy(i => i.ProductId))
+        {
+            var restored = await _orderRepository.TryRestoreStockAsync(
+                item.ProductId,
+                item.Quantity,
+                cancellationToken);
+
+            if (!restored)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+
+                return (OrderCancelStatus.StockRestoreFailed, null);
+            }
+        }
+
+        order.Status = OrderStatus.Cancelled;
+
+        var response = ToResponseDto(order);
 
         await transaction.CommitAsync(cancellationToken);
 
-        return (response, null);
+        return (OrderCancelStatus.Cancelled, response);
     }
 }

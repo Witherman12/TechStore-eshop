@@ -50,7 +50,7 @@ public class AuthService : IAuthService
         var username = request.Username.Trim();
         var user = await _userRepository.GetByUsernameAsync(username);
 
-        if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (user is null || user.PasswordHash == User.AnonymizedPasswordHash || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             throw new UnauthorizedAccessException("Λάθος username ή κωδικός πρόσβασης.");
 
         return GenerateAuthResponse(user);

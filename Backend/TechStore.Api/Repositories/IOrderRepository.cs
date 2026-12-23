@@ -20,4 +20,29 @@ public interface IOrderRepository
     Task SaveOrderAsync(
         Order order,
         CancellationToken cancellationToken);
+
+    Task<List<Order>> GetByUserIdAsync(
+    Guid userId,
+    CancellationToken cancellationToken);
+
+    Task<Order?> GetByIdWithItemsAsync(
+    Guid orderId,
+    CancellationToken cancellationToken);
+
+    Task<bool> TryCancelAsync(
+        Guid orderId,
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<bool> TryRestoreStockAsync(
+        Guid productId,
+        int quantity,
+        CancellationToken cancellationToken);
+
+    Task<List<Order>> GetForAnonymizationAsync(
+    Guid userId,
+    CancellationToken cancellationToken);
+
+    Task SaveOrderChangesAsync(
+        CancellationToken cancellationToken);
 }
