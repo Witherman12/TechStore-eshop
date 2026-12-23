@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using TechStore.Api.Repositories;
 using TechStore.Api.Services;
+using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -26,6 +27,7 @@ builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddSingleton<IPiiEncryptionService, PiiEncryptionService>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
@@ -38,6 +40,33 @@ var jwtKey = builder.Configuration["Jwt:Key"]
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.Events ??= new JwtBearerEvents();
+
+        options.Events.OnTokenValidated = async context =>
+        {
+            var userIdClaim = context.Principal?
+                .FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            if (!Guid.TryParse(userIdClaim, out var userId) ||
+                userId == Guid.Empty)
+            {
+                context.Fail("Μη έγκυρο αναγνωριστικό χρήστη.");
+                return;
+            }
+
+            var userRepository = context.HttpContext.RequestServices
+                .GetRequiredService<IUserRepository>();
+
+            var isActive = await userRepository.IsActiveAsync(
+                userId,
+                context.HttpContext.RequestAborted);
+
+            if (!isActive)
+            {
+                context.Fail("Ο λογαριασμός δεν είναι ενεργός.");
+            }
+        };
+
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,

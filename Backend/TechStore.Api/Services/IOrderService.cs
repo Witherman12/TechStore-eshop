@@ -8,4 +8,13 @@ public interface IOrderService
         Guid userId,
         CreateOrderRequestDto request,
         CancellationToken cancellationToken);
+
+    Task<List<OrderResponseDto>> GetMyOrdersAsync(
+    Guid userId,
+    CancellationToken cancellationToken);
+
+    Task<(OrderCancelStatus Status, OrderResponseDto? Order)> CancelAsync(
+    Guid orderId,
+    Guid userId,
+    CancellationToken cancellationToken);
 }
