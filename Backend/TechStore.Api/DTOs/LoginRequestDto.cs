@@ -9,4 +9,5 @@ public class LoginRequestDto
 
     [Required(ErrorMessage = "Ο κωδικός είναι υποχρεωτικός.")]
     public string Password { get; set; } = string.Empty;
+    public string? RecaptchaToken { get; set; }
 }

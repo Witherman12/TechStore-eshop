@@ -18,4 +18,5 @@ public class RegisterRequestDto
     [MinLength(6, ErrorMessage = "Ο κωδικός πρέπει να έχει τουλάχιστον 6 χαρακτήρες.")]
     [MaxLength(100, ErrorMessage = "Ο κωδικός δεν μπορεί να υπερβαίνει τους 100 χαρακτήρες.")]
     public string Password { get; set; } = string.Empty;
+    public string? RecaptchaToken { get; set; }
 }

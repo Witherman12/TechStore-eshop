@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TechStore.Api.DTOs;
 using TechStore.Api.Services;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace TechStore.Api.Controllers;
 
@@ -17,6 +18,7 @@ public class OrdersController : ControllerBase
         _orderService = orderService;
     }
 
+    [EnableRateLimiting("Orders")]
     [HttpPost]
     [Authorize]
     [ProducesResponseType(typeof(OrderResponseDto), StatusCodes.Status201Created)]

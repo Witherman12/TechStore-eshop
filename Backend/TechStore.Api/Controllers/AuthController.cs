@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TechStore.Api.DTOs;
 using TechStore.Api.Services;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace TechStore.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[EnableRateLimiting("Auth")]
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
@@ -29,6 +31,10 @@ public class AuthController : ControllerBase
             var response = await _authService.RegisterAsync(request);
             return StatusCode(StatusCodes.Status201Created, response);
         }
+        catch (RecaptchaVerificationException ex)
+        {
+            return BadRequest(new ErrorResponseDto(ex.Message));
+        }
         catch (InvalidOperationException ex)
         {
             return Conflict(new { message = ex.Message });
@@ -46,6 +52,10 @@ public class AuthController : ControllerBase
         {
             var response = await _authService.LoginAsync(request);
             return Ok(response);
+        }
+        catch (RecaptchaVerificationException ex)
+        {
+            return BadRequest(new ErrorResponseDto(ex.Message));
         }
         catch (UnauthorizedAccessException ex)
         {
