@@ -324,4 +324,238 @@ public class OrderServiceTests
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
+
+    [Fact]
+    public async Task CancelAsync_OrderNotFound_ReturnsNotFound()
+    {
+        var orderId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+
+        _repository
+            .Setup(r => r.GetByIdWithItemsAsync(
+                orderId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Order?)null);
+
+        var (status, order) = await _service.CancelAsync(
+            orderId,
+            userId,
+            CancellationToken.None);
+
+        Assert.Equal(OrderCancelStatus.NotFound, status);
+        Assert.Null(order);
+
+        _repository.Verify(
+            r => r.GetByIdWithItemsAsync(
+                orderId,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        VerifyNoCancellationChanges();
+    }
+
+    [Fact]
+    public async Task CancelAsync_OrderBelongsToAnotherUser_ReturnsForbidden()
+    {
+        var orderId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+
+        var existingOrder = new Order
+        {
+            Id = orderId,
+            UserId = Guid.NewGuid(),
+            Status = OrderStatus.Pending
+        };
+
+        _repository
+            .Setup(r => r.GetByIdWithItemsAsync(
+                orderId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingOrder);
+
+        var (status, order) = await _service.CancelAsync(
+            orderId,
+            userId,
+            CancellationToken.None);
+
+        Assert.Equal(OrderCancelStatus.Forbidden, status);
+        Assert.Null(order);
+
+        VerifyNoCancellationChanges();
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Processing)]
+    [InlineData(OrderStatus.Shipped)]
+    [InlineData(OrderStatus.Delivered)]
+    [InlineData(OrderStatus.Cancelled)]
+    public async Task CancelAsync_OrderIsNotPending_ReturnsNotPending(
+    OrderStatus orderStatus)
+    {
+        var orderId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+
+        var existingOrder = new Order
+        {
+            Id = orderId,
+            UserId = userId,
+            Status = orderStatus
+        };
+
+        _repository
+            .Setup(r => r.GetByIdWithItemsAsync(
+                orderId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingOrder);
+
+        var (status, order) = await _service.CancelAsync(
+            orderId,
+            userId,
+            CancellationToken.None);
+
+        Assert.Equal(OrderCancelStatus.NotPending, status);
+        Assert.Null(order);
+        Assert.Equal(orderStatus, existingOrder.Status);
+
+        VerifyNoCancellationChanges();
+    }
+
+    [Fact]
+    public async Task CancelAsync_PendingOrder_CancelsAndRestoresStock()
+    {
+        var orderId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var productId1 = Guid.NewGuid();
+        var productId2 = Guid.NewGuid();
+
+        var existingOrder = new Order
+        {
+            Id = orderId,
+            UserId = userId,
+            Status = OrderStatus.Pending,
+            TotalAmount = 250m,
+            ShippingAddress = "encrypted-address",
+            Phone = "encrypted-phone",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        existingOrder.Items.Add(new OrderItem
+        {
+            OrderId = orderId,
+            ProductId = productId1,
+            ProductName = "Test Product 1",
+            UnitPrice = 50m,
+            Quantity = 2
+        });
+
+        existingOrder.Items.Add(new OrderItem
+        {
+            OrderId = orderId,
+            ProductId = productId2,
+            ProductName = "Test Product 2",
+            UnitPrice = 50m,
+            Quantity = 3
+        });
+
+        _repository
+            .Setup(r => r.GetByIdWithItemsAsync(
+                orderId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingOrder);
+
+        _repository
+            .Setup(r => r.TryCancelAsync(
+                orderId,
+                userId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        _repository
+            .Setup(r => r.TryRestoreStockAsync(
+                productId1,
+                2,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        _repository
+            .Setup(r => r.TryRestoreStockAsync(
+                productId2,
+                3,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        _encryption
+            .Setup(e => e.Decrypt("encrypted-address"))
+            .Returns("Test Street 41");
+
+        _encryption
+            .Setup(e => e.Decrypt("encrypted-phone"))
+            .Returns("6900000041");
+
+        var (status, order) = await _service.CancelAsync(
+            orderId,
+            userId,
+            CancellationToken.None);
+
+        Assert.Equal(OrderCancelStatus.Cancelled, status);
+        Assert.NotNull(order);
+        Assert.Equal(orderId, order.Id);
+        Assert.Equal("Cancelled", order.Status);
+        Assert.Equal(250m, order.TotalAmount);
+        Assert.Equal("Test Street 41", order.ShippingAddress);
+        Assert.Equal("6900000041", order.Phone);
+
+        _repository.Verify(
+            r => r.TryCancelAsync(
+                orderId,
+                userId,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _repository.Verify(
+            r => r.TryRestoreStockAsync(
+                productId1,
+                2,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _repository.Verify(
+            r => r.TryRestoreStockAsync(
+                productId2,
+                3,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _transaction.Verify(
+            t => t.CommitAsync(
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _transaction.Verify(
+            t => t.RollbackAsync(
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    private void VerifyNoCancellationChanges()
+    {
+        _repository.Verify(
+            r => r.TryCancelAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<Guid>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        _repository.Verify(
+            r => r.TryRestoreStockAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        _transaction.Verify(
+            t => t.CommitAsync(
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
 }
