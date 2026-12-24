@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/useAuth';
+import { RecaptchaWidget } from '../components/RecaptchaWidget';
+import { isRecaptchaEnabled } from '../components/recaptchaConfig';
 
 interface LoginLocationState {
   from?: string;
@@ -20,6 +22,8 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [recaptchaToken, setRecaptchaToken] = useState<string | null>(null);
+  const [recaptchaResetSignal, setRecaptchaResetSignal] = useState(0);
 
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -37,9 +41,18 @@ export function LoginPage() {
       return;
     }
 
+    if (isRecaptchaEnabled && !recaptchaToken) {
+      setError('Παρακαλούμε ολοκληρώστε την επαλήθευση reCAPTCHA.');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const res = await login({ username: username.trim(), password });
+      const res = await login({
+                    username: username.trim(),
+                    password,
+                    ...(recaptchaToken ? { recaptchaToken } : {}),
+                  });
       if (redirectTo) {
         navigate(redirectTo, { replace: true });
       } else {
@@ -48,6 +61,10 @@ export function LoginPage() {
         });
       }
     } catch (err) {
+      if (isRecaptchaEnabled) {
+        setRecaptchaToken(null);
+        setRecaptchaResetSignal((n) => n + 1);
+      }
       if (axios.isAxiosError(err)) {
         const apiMsg = (err.response?.data as { message?: string } | undefined)?.message;
         setError(apiMsg || 'Λάθος όνομα χρήστη ή κωδικός πρόσβασης.');
@@ -187,6 +204,11 @@ export function LoginPage() {
               </button>
             </div>
           </div>
+
+          <RecaptchaWidget
+            onVerify={setRecaptchaToken}
+            resetSignal={recaptchaResetSignal}
+          />
 
           <button
             type="submit"
