@@ -40,9 +40,14 @@ export function Navbar() {
               Κατάλογος
             </NavLink>
             {isAuthenticated && (
-              <NavLink to="/orders" className={navLinkClass}>
-                Οι Παραγγελίες μου
-              </NavLink>
+              <>
+                <NavLink to="/orders" className={navLinkClass}>
+                  Οι Παραγγελίες μου
+                </NavLink>
+                <NavLink to="/profile/privacy" className={navLinkClass}>
+                  Απόρρητο
+                </NavLink>
+              </>
             )}
             {isAuthenticated && user?.role === 'Admin' && (
               <NavLink to="/admin/categories" className={navLinkClass}>
@@ -144,9 +149,14 @@ export function Navbar() {
           Κατάλογος
         </NavLink>
         {isAuthenticated && (
-          <NavLink to="/orders" className={navLinkClass}>
-            Οι Παραγγελίες μου
-          </NavLink>
+          <>
+            <NavLink to="/orders" className={navLinkClass}>
+              Οι Παραγγελίες μου
+            </NavLink>
+            <NavLink to="/profile/privacy" className={navLinkClass}>
+              Απόρρητο
+            </NavLink>
+          </>
         )}
         {isAuthenticated && user?.role === 'Admin' && (
           <NavLink to="/admin/categories" className={navLinkClass}>

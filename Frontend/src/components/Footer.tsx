@@ -33,6 +33,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/orders" className="hover:text-primary transition-colors">
+                  Οι Παραγγελίες μου
+                </Link>
+              </li>
+              <li>
                 <Link to="/login" className="hover:text-primary transition-colors">
                   Λογαριασμός Χρήστη
                 </Link>
@@ -47,6 +52,15 @@ export function Footer() {
             <p className="text-sm text-on-surface-variant">
               Κρυπτογράφηση δεδομένων, συμμόρφωση GDPR και ασφαλείς συναλλαγές.
             </p>
+            <div>
+              <Link
+                to="/profile/privacy"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+              >
+                <span className="material-symbols-outlined text-[16px]">shield</span>
+                <span>Διαχείριση Απορρήτου & GDPR</span>
+              </Link>
+            </div>
           </div>
         </div>
 

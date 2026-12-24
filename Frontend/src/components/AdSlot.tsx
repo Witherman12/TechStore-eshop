@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { bannerApi } from '../api/bannerApi';
+import { useCookieConsent } from '../context/useCookieConsent';
 import type { AdBannerDto, AdSlotPosition } from '../types/catalog';
 
 interface AdSlotProps {
@@ -20,8 +21,7 @@ export function AdSlot({
   const [loaded, setLoaded] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
-  const consent = localStorage.getItem('techstore_cookie_consent');
-  const marketingAllowed = consent !== 'essential';
+  const { marketingAllowed } = useCookieConsent();
 
   useEffect(() => {
     if (!marketingAllowed) return;

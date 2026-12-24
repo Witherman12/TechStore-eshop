@@ -2,12 +2,16 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/useAuth';
+import { RecaptchaWidget } from '../components/RecaptchaWidget';
+import { isRecaptchaEnabled } from '../components/recaptchaConfig';
 
 export function RegisterPage() {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [recaptchaToken, setRecaptchaToken] = useState<string | null>(null);
+  const [recaptchaResetSignal, setRecaptchaResetSignal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -34,6 +38,10 @@ export function RegisterPage() {
       setError('Οι κωδικοί πρόσβασης δεν ταιριάζουν.');
       return;
     }
+    if (isRecaptchaEnabled && !recaptchaToken) {
+      setError('Παρακαλούμε ολοκληρώστε την επαλήθευση reCAPTCHA.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -41,6 +49,7 @@ export function RegisterPage() {
         username: username.trim(),
         email: email.trim(),
         password,
+        ...(recaptchaToken ? { recaptchaToken } : {}),
       });
       navigate('/', {
         state: {
@@ -48,6 +57,10 @@ export function RegisterPage() {
         },
       });
     } catch (err) {
+      if (isRecaptchaEnabled) {
+        setRecaptchaToken(null);
+        setRecaptchaResetSignal((n) => n + 1);
+      }
       if (axios.isAxiosError(err)) {
         const apiMsg = (err.response?.data as { message?: string } | undefined)?.message;
         setError(apiMsg || 'Η εγγραφή απέτυχε. Ελέγξτε τα στοιχεία σας.');
@@ -201,6 +214,11 @@ export function RegisterPage() {
               />
             </div>
           </div>
+
+          <RecaptchaWidget
+            onVerify={setRecaptchaToken}
+            resetSignal={recaptchaResetSignal}
+          />
 
           <button
             type="submit"
