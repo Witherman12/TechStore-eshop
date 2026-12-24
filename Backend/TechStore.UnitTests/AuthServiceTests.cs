@@ -10,6 +10,7 @@ namespace TechStore.UnitTests;
 public class AuthServiceTests
 {
     private readonly Mock<IUserRepository> _userRepositoryMock;
+    private readonly Mock<IRecaptchaService> _recaptchaServiceMock;
     private readonly AuthService _authService;
 
     public AuthServiceTests()
@@ -26,7 +27,18 @@ public class AuthServiceTests
             })
             .Build();
 
-        _authService = new AuthService(_userRepositoryMock.Object, config);
+        _recaptchaServiceMock = new Mock<IRecaptchaService>();
+
+        _recaptchaServiceMock
+            .Setup(r => r.VerifyAsync(
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        _authService = new AuthService(
+            _userRepositoryMock.Object,
+            config,
+            _recaptchaServiceMock.Object);
     }
 
     [Fact]
@@ -158,5 +170,66 @@ public class AuthServiceTests
             Username = "ghost_user",
             Password = "Password123!"
         }));
+    }
+
+    [Fact]
+    public async Task RegisterAsync_WhenRecaptchaFails_ThrowsRecaptchaVerificationException()
+    {
+        var request = new RegisterRequestDto
+        {
+            Username = "test_user",
+            Email = "test@example.com",
+            Password = "Password123!",
+            RecaptchaToken = "invalid-token"
+        };
+
+        _recaptchaServiceMock
+            .Setup(r => r.VerifyAsync(
+                "invalid-token",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var exception = await Assert.ThrowsAsync<RecaptchaVerificationException>(
+            () => _authService.RegisterAsync(request));
+
+        Assert.Contains("reCAPTCHA", exception.Message);
+
+        _recaptchaServiceMock.Verify(
+            r => r.VerifyAsync(
+                "invalid-token",
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _userRepositoryMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task LoginAsync_WhenRecaptchaTokenIsMissing_ThrowsRecaptchaVerificationException()
+    {
+        var request = new LoginRequestDto
+        {
+            Username = "test_user",
+            Password = "Password123!",
+            RecaptchaToken = null
+        };
+
+        _recaptchaServiceMock
+            .Setup(r => r.VerifyAsync(
+                null,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var exception = await Assert.ThrowsAsync<RecaptchaVerificationException>(
+            () => _authService.LoginAsync(request));
+
+        Assert.Contains("reCAPTCHA", exception.Message);
+
+        _recaptchaServiceMock.Verify(
+            r => r.VerifyAsync(
+                null,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _userRepositoryMock.VerifyNoOtherCalls();
     }
 }

@@ -6,12 +6,56 @@ using Microsoft.IdentityModel.Tokens;
 using TechStore.Api.Repositories;
 using TechStore.Api.Services;
 using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
 builder.Services.AddControllers();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    // Περιορισμός ανά IP και endpoint για το authentication
+    options.AddPolicy("Auth", context =>
+    {
+        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var action = context.Request.RouteValues["action"]?.ToString() ?? "auth";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"{action}:{ip}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    // Περιορισμός ανά χρήστη για τη δημιουργία παραγγελιών
+    options.AddPolicy("Orders", context =>
+    {
+        var userId = context.User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        var key = userId is null
+            ? $"ip:{context.Connection.RemoteIpAddress}"
+            : $"user:{userId}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: key,
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+});
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -23,6 +67,11 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddHttpClient<IRecaptchaService, RecaptchaService>(
+    client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(5);
+    });
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IProductService, ProductService>();
@@ -113,9 +162,16 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseRouting();
+
 app.UseCors("AllowFrontend");
 
 app.UseAuthentication();
+
+if (app.Configuration.GetValue<bool>("RateLimiting:Enabled", false))
+{
+    app.UseRateLimiter();
+}
 
 app.UseAuthorization();
 

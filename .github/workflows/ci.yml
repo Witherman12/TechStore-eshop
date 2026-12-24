@@ -98,6 +98,8 @@ jobs:
           Jwt__Audience: TechStore.Client
           Jwt__ExpiryMinutes: "60"
           PiiEncryption__Key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+          Recaptcha__Enabled: "false"
+          RateLimiting__Enabled: "false"
         run: |
           dotnet run --no-build --configuration Release --project Backend/TechStore.Api/TechStore.Api.csproj --no-launch-profile > api.log 2>&1 &
           for i in $(seq 1 30); do

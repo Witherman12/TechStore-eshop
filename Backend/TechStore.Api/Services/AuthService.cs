@@ -12,15 +12,22 @@ public class AuthService : IAuthService
 {
     private readonly IUserRepository _userRepository;
     private readonly IConfiguration _configuration;
+    private readonly IRecaptchaService _recaptchaService;
 
-    public AuthService(IUserRepository userRepository, IConfiguration configuration)
+    public AuthService(
+        IUserRepository userRepository,
+        IConfiguration configuration,
+        IRecaptchaService recaptchaService)
     {
         _userRepository = userRepository;
         _configuration = configuration;
+        _recaptchaService = recaptchaService;
     }
 
     public async Task<AuthResponseDto> RegisterAsync(RegisterRequestDto request)
     {
+        await VerifyRecaptchaAsync(request.RecaptchaToken);
+
         var username = request.Username.Trim();
         var email = request.Email.Trim().ToLowerInvariant();
 
@@ -47,6 +54,8 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponseDto> LoginAsync(LoginRequestDto request)
     {
+        await VerifyRecaptchaAsync(request.RecaptchaToken);
+
         var username = request.Username.Trim();
         var user = await _userRepository.GetByUsernameAsync(username);
 
@@ -95,5 +104,19 @@ public class AuthService : IAuthService
             Role = user.Role.ToString(),
             ExpiresAt = expiresAt
         };
+    }
+
+    private async Task VerifyRecaptchaAsync(string? token)
+    {
+        var verified = await _recaptchaService.VerifyAsync(token);
+
+        if (!verified)
+        {
+            var message = string.IsNullOrWhiteSpace(token)
+                ? "Η συμπλήρωση του reCAPTCHA είναι υποχρεωτική."
+                : "Η επαλήθευση του reCAPTCHA απέτυχε. Προσπαθήστε ξανά.";
+
+            throw new RecaptchaVerificationException(message);
+        }
     }
 }

@@ -29,7 +29,9 @@ public class TechStoreWebApplicationFactory : WebApplicationFactory<Program>, IA
             configuration.AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
-                    ["PiiEncryption:Key"] = _piiTestKey
+                    ["PiiEncryption:Key"] = _piiTestKey,
+                    ["Recaptcha:Enabled"] = "false",
+                    ["RateLimiting:Enabled"] = "false",
                 });
         });
     }
