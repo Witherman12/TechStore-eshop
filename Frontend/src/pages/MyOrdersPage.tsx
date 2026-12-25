@@ -557,7 +557,7 @@ export function MyOrdersPage() {
                 type="button"
                 disabled={cancelling}
                 onClick={() => void handleConfirmCancel()}
-                className="px-4 py-2 rounded-xl text-sm font-semibold bg-error text-on-error hover:opacity-90 disabled:opacity-60 transition-opacity flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 rounded-xl text-sm font-semibold bg-red-600 text-white hover:bg-red-700 disabled:bg-red-600/40 disabled:text-white/70 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">
                   {cancelling ? 'progress_activity' : 'cancel'}

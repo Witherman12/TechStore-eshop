@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { userApi } from '../api/userApi';
@@ -11,9 +11,26 @@ const DELETE_CONFIRM_WORD = 'ΔΙΑΓΡΑΦΗ';
 export function PrivacyPage() {
   const { user, logout } = useAuth();
   const { clearCart } = useCart();
-  const { consent, marketingAllowed, acceptAll, acceptEssentialOnly } =
-    useCookieConsent();
+  const { consent, marketingAllowed, acceptAll, acceptEssentialOnly } = useCookieConsent();
   const navigate = useNavigate();
+
+  const pendingLogoutRef = useRef(false);
+  const clearCartRef = useRef(clearCart);
+  const logoutRef = useRef(logout);
+
+  useEffect(() => {
+    clearCartRef.current = clearCart;
+    logoutRef.current = logout;
+  }, [clearCart, logout]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingLogoutRef.current) {
+        clearCartRef.current();
+        logoutRef.current();
+      }
+    };
+  }, []);
 
   const [exporting, setExporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -88,8 +105,7 @@ export function PrivacyPage() {
 
     try {
       await userApi.deleteMyAccount();
-      clearCart();
-      logout();
+      pendingLogoutRef.current = true;
       navigate('/', {
         replace: true,
         state: {
@@ -215,7 +231,7 @@ export function PrivacyPage() {
             <span className="material-symbols-outlined text-primary text-[18px]">
               verified_user
             </span>
-            <span>Κρυπτογράφηση PII με AES-256-GCM</span>
+            <span>Κρυπτογραφημένα Προσωπικά Δεδομένα</span>
           </div>
         </section>
       )}
@@ -360,7 +376,7 @@ export function PrivacyPage() {
             setConfirmInput('');
             setDeleteModalOpen(true);
           }}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-error-container/70 text-error hover:bg-error hover:text-on-error border border-error/40 disabled:opacity-45 disabled:cursor-not-allowed text-sm font-semibold transition-colors shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-red-600/15 text-red-700 dark:text-red-400 hover:bg-red-600 hover:text-white dark:hover:bg-red-600 dark:hover:text-white border border-red-600/40 disabled:opacity-45 disabled:cursor-not-allowed text-sm font-semibold transition-colors shrink-0 cursor-pointer"
         >
           <span className="material-symbols-outlined text-[18px]">
             person_remove
@@ -443,7 +459,7 @@ export function PrivacyPage() {
                 type="button"
                 disabled={!canConfirmDelete || deleting}
                 onClick={() => void handleConfirmDeleteAccount()}
-                className="px-4 py-2 rounded-xl text-sm font-semibold bg-error text-on-error hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition-opacity flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 rounded-xl text-sm font-semibold bg-red-600 text-white hover:bg-red-700 disabled:bg-red-600/40 disabled:text-white/70 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">
                   {deleting ? 'progress_activity' : 'delete_forever'}
