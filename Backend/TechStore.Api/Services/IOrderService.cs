@@ -17,4 +17,18 @@ public interface IOrderService
     Guid orderId,
     Guid userId,
     CancellationToken cancellationToken);
+
+    Task<(PaginatedResponse<AdminOrderDto>? Result, string? ErrorMessage)>
+    GetAdminOrdersAsync(
+        string? status,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken);
+
+    Task<(OrderStatusUpdateResult Result,
+    AdminOrderDto? Order,
+    string? ErrorMessage)> UpdateStatusAsync(
+        Guid orderId,
+        UpdateOrderStatusRequestDto request,
+        CancellationToken cancellationToken);
 }

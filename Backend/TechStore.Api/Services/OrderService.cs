@@ -222,4 +222,215 @@ public class OrderService : IOrderService
 
         return (OrderCancelStatus.Cancelled, response);
     }
+
+    // Έλεγχος επιτρεπόμενων μεταβάσεων κατάστασης
+    private static bool IsValidTransition(
+        OrderStatus currentStatus,
+        OrderStatus newStatus)
+    {
+        return currentStatus switch
+        {
+            OrderStatus.Pending =>
+                newStatus is OrderStatus.Processing
+                    or OrderStatus.Cancelled,
+
+            OrderStatus.Processing =>
+                newStatus is OrderStatus.Shipped
+                    or OrderStatus.Cancelled,
+
+            OrderStatus.Shipped =>
+                newStatus == OrderStatus.Delivered,
+
+            _ => false
+        };
+    }
+
+    // Μετατροπή του status από string σε OrderStatus
+    private static bool TryParseOrderStatus(
+        string? value,
+        out OrderStatus status)
+    {
+        var text = value?.Trim();
+
+        foreach (var candidate in Enum.GetValues<OrderStatus>())
+        {
+            if (string.Equals(
+                candidate.ToString(),
+                text,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                status = candidate;
+                return true;
+            }
+        }
+
+        status = default;
+        return false;
+    }
+
+    private AdminOrderDto ToAdminOrderDto(Order order)
+    {
+        var dto = ToResponseDto(order);
+
+        return new AdminOrderDto
+        {
+            Id = dto.Id,
+            Username = order.User.Username,
+            Email = order.User.Email,
+            Status = dto.Status,
+            TotalAmount = dto.TotalAmount,
+            ShippingAddress = dto.ShippingAddress,
+            Phone = dto.Phone,
+            CreatedAt = dto.CreatedAt,
+            Items = dto.Items
+        };
+    }
+
+    public async Task<(PaginatedResponse<AdminOrderDto>? Result,
+    string? ErrorMessage)> GetAdminOrdersAsync(
+        string? status,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken)
+    {
+        if (page < 1)
+        {
+            return (null,
+                "Ο αριθμός σελίδας πρέπει να είναι τουλάχιστον 1.");
+        }
+
+        if (pageSize < 1 || pageSize > 100)
+        {
+            return (null,
+                "Το μέγεθος σελίδας πρέπει να είναι από 1 έως 100.");
+        }
+
+        OrderStatus? statusFilter = null;
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (!TryParseOrderStatus(status, out var parsedStatus))
+            {
+                return (null,
+                    "Μη έγκυρη κατάσταση παραγγελίας.");
+            }
+
+            statusFilter = parsedStatus;
+        }
+
+        var (orders, totalCount) =
+            await _orderRepository.GetAdminPageAsync(
+                statusFilter,
+                page,
+                pageSize,
+                cancellationToken);
+
+        var result = new PaginatedResponse<AdminOrderDto>
+        {
+            Items = orders.Select(ToAdminOrderDto).ToList(),
+            TotalCount = totalCount,
+            Page = page,
+            PageSize = pageSize
+        };
+
+        return (result, null);
+    }
+
+    public async Task<(OrderStatusUpdateResult Result,
+    AdminOrderDto? Order,
+    string? ErrorMessage)> UpdateStatusAsync(
+        Guid orderId,
+        UpdateOrderStatusRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        // Έλεγχος εγκυρότητας της νέας κατάστασης
+        if (!TryParseOrderStatus(request.Status, out var newStatus))
+        {
+            return (
+                OrderStatusUpdateResult.Rejected,
+                null,
+                "Μη έγκυρη κατάσταση παραγγελίας.");
+        }
+
+        await using var transaction =
+            await _orderRepository.BeginTransactionAsync(
+                cancellationToken);
+
+        var order = await _orderRepository.GetAdminByIdAsync(
+            orderId,
+            cancellationToken);
+
+        // Έλεγχος ύπαρξης παραγγελίας
+        if (order is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+
+            return (
+                OrderStatusUpdateResult.NotFound,
+                null,
+                "Η παραγγελία δεν βρέθηκε.");
+        }
+
+        // Έλεγχος επιτρεπόμενης μετάβασης
+        if (!IsValidTransition(order.Status, newStatus))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+
+            return (
+                OrderStatusUpdateResult.Rejected,
+                null,
+                $"Δεν επιτρέπεται η μετάβαση από {order.Status} σε {newStatus}.");
+        }
+
+        // Ατομική ενημέρωση της κατάστασης
+        var updated = await _orderRepository.TryUpdateStatusAsync(
+            orderId,
+            order.Status,
+            newStatus,
+            cancellationToken);
+
+        if (!updated)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+
+            return (
+                OrderStatusUpdateResult.Rejected,
+                null,
+                "Η κατάσταση της παραγγελίας άλλαξε. Ανανεώστε και δοκιμάστε ξανά.");
+        }
+
+        // Επαναφορά αποθέματος σε περίπτωση ακύρωσης
+        if (newStatus == OrderStatus.Cancelled)
+        {
+            foreach (var item in order.Items.OrderBy(i => i.ProductId))
+            {
+                var restored =
+                    await _orderRepository.TryRestoreStockAsync(
+                        item.ProductId,
+                        item.Quantity,
+                        cancellationToken);
+
+                if (!restored)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+
+                    return (
+                        OrderStatusUpdateResult.Rejected,
+                        null,
+                        "Δεν ήταν δυνατή η επαναφορά του αποθέματος.");
+                }
+            }
+        }
+
+        order.Status = newStatus;
+
+        var response = ToAdminOrderDto(order);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return (
+            OrderStatusUpdateResult.Updated,
+            response,
+            null);
+    }
 }

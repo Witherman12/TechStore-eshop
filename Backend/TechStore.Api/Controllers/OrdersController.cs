@@ -125,4 +125,75 @@ public class OrdersController : ControllerBase
             _ => Problem("Παρουσιάστηκε απρόβλεπτο σφάλμα.")
         };
     }
+
+    // GET /api/admin/orders
+    [HttpGet("~/api/admin/orders")]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(PaginatedResponse<AdminOrderDto>),
+        StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponseDto),
+        StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetAdminOrders(
+        [FromQuery] string? status = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var (result, errorMessage) =
+            await _orderService.GetAdminOrdersAsync(
+                status,
+                page,
+                pageSize,
+                cancellationToken);
+
+        if (result is null)
+        {
+            return BadRequest(
+                new ErrorResponseDto(
+                    errorMessage ?? "Αποτυχία ανάκτησης παραγγελιών."));
+        }
+
+        return Ok(result);
+    }
+
+    // PUT /api/admin/orders/{id}/status
+    [HttpPut("~/api/admin/orders/{id:guid}/status")]
+    [Authorize(Roles = "Admin")]
+    [ProducesResponseType(typeof(AdminOrderDto),
+        StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponseDto),
+        StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponseDto),
+        StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateOrderStatus(
+        Guid id,
+        [FromBody] UpdateOrderStatusRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        var (result, order, errorMessage) =
+            await _orderService.UpdateStatusAsync(
+                id,
+                request,
+                cancellationToken);
+
+        return result switch
+        {
+            OrderStatusUpdateResult.Updated when order is not null =>
+                Ok(order),
+
+            OrderStatusUpdateResult.NotFound =>
+                NotFound(new ErrorResponseDto(
+                    errorMessage ?? "Η παραγγελία δεν βρέθηκε.")),
+
+            OrderStatusUpdateResult.Rejected =>
+                BadRequest(new ErrorResponseDto(
+                    errorMessage ?? "Η ενημέρωση της κατάστασης απέτυχε.")),
+
+            _ => Problem("Παρουσιάστηκε απρόβλεπτο σφάλμα.")
+        };
+    }
 }
