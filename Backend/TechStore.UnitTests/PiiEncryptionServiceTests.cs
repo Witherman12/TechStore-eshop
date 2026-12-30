@@ -2,7 +2,6 @@
 using Microsoft.Extensions.Configuration;
 using Moq;
 using TechStore.Api.Services;
-using Xunit;
 
 namespace TechStore.UnitTests;
 

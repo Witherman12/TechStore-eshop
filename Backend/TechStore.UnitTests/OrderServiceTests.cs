@@ -4,7 +4,6 @@ using TechStore.Api.DTOs;
 using TechStore.Api.Entities;
 using TechStore.Api.Repositories;
 using TechStore.Api.Services;
-using Xunit;
 
 namespace TechStore.UnitTests;
 
@@ -553,6 +552,241 @@ public class OrderServiceTests
                 It.IsAny<CancellationToken>()),
             Times.Never);
 
+        _transaction.Verify(
+            t => t.CommitAsync(
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    private Order SetupAdminOrder(OrderStatus initialStatus)
+    {
+        var userId = Guid.NewGuid();
+
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            User = new User
+            {
+                Id = userId,
+                Username = "tes46_customer",
+                Email = "tes46@example.com",
+                Role = UserRole.Customer
+            },
+            Status = initialStatus,
+            TotalAmount = 250m,
+            ShippingAddress = "encrypted-address",
+            Phone = "encrypted-phone",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        order.Items.Add(new OrderItem
+        {
+            OrderId = order.Id,
+            ProductId = Guid.NewGuid(),
+            ProductName = "Test Product 1",
+            UnitPrice = 50m,
+            Quantity = 2
+        });
+
+        order.Items.Add(new OrderItem
+        {
+            OrderId = order.Id,
+            ProductId = Guid.NewGuid(),
+            ProductName = "Test Product 2",
+            UnitPrice = 50m,
+            Quantity = 3
+        });
+
+        _repository
+            .Setup(r => r.GetAdminByIdAsync(
+                order.Id,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+
+        _encryption
+            .Setup(e => e.Decrypt("encrypted-address"))
+            .Returns("Test Street 46");
+
+        _encryption
+            .Setup(e => e.Decrypt("encrypted-phone"))
+            .Returns("6900000046");
+
+        return order;
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Pending, OrderStatus.Processing, false)]
+    [InlineData(OrderStatus.Pending, OrderStatus.Cancelled, true)]
+    [InlineData(OrderStatus.Processing, OrderStatus.Shipped, false)]
+    [InlineData(OrderStatus.Processing, OrderStatus.Cancelled, true)]
+    [InlineData(OrderStatus.Shipped, OrderStatus.Delivered, false)]
+    public async Task UpdateStatusAsync_ValidTransition_UpdatesOrder(
+    OrderStatus currentStatus,
+    OrderStatus newStatus,
+    bool shouldRestoreStock)
+    {
+        var existingOrder = SetupAdminOrder(currentStatus);
+
+        var request = new UpdateOrderStatusRequestDto
+        {
+            Status = newStatus.ToString()
+        };
+
+        _repository
+            .Setup(r => r.TryUpdateStatusAsync(
+                existingOrder.Id,
+                currentStatus,
+                newStatus,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        _repository
+            .Setup(r => r.TryRestoreStockAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var (result, order, errorMessage) =
+            await _service.UpdateStatusAsync(
+                existingOrder.Id,
+                request,
+                CancellationToken.None);
+
+        Assert.Equal(OrderStatusUpdateResult.Updated, result);
+        Assert.Null(errorMessage);
+        Assert.NotNull(order);
+
+        Assert.Equal(existingOrder.Id, order.Id);
+        Assert.Equal(newStatus.ToString(), order.Status);
+        Assert.Equal(250m, order.TotalAmount);
+        Assert.Equal("tes46_customer", order.Username);
+        Assert.Equal("tes46@example.com", order.Email);
+        Assert.Equal("Test Street 46", order.ShippingAddress);
+        Assert.Equal("6900000046", order.Phone);
+
+        _repository.Verify(
+            r => r.TryUpdateStatusAsync(
+                existingOrder.Id,
+                currentStatus,
+                newStatus,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        // Έλεγχος επαναφοράς αποθέματος ανά προϊόν
+        if (shouldRestoreStock)
+        {
+            foreach (var item in existingOrder.Items)
+            {
+                _repository.Verify(
+                    r => r.TryRestoreStockAsync(
+                        item.ProductId,
+                        item.Quantity,
+                        It.IsAny<CancellationToken>()),
+                    Times.Once);
+            }
+        }
+
+        _repository.Verify(
+            r => r.TryRestoreStockAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()),
+            Times.Exactly(shouldRestoreStock ? 2 : 0));
+
+        _transaction.Verify(
+            t => t.CommitAsync(
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _transaction.Verify(
+            t => t.RollbackAsync(
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Theory]
+    // Άκυρες μεταβάσεις από Pending
+    [InlineData(OrderStatus.Pending, OrderStatus.Pending)]
+    [InlineData(OrderStatus.Pending, OrderStatus.Shipped)]
+    [InlineData(OrderStatus.Pending, OrderStatus.Delivered)]
+
+    // Άκυρες μεταβάσεις από Processing
+    [InlineData(OrderStatus.Processing, OrderStatus.Pending)]
+    [InlineData(OrderStatus.Processing, OrderStatus.Processing)]
+    [InlineData(OrderStatus.Processing, OrderStatus.Delivered)]
+
+    // Άκυρες μεταβάσεις από Shipped
+    [InlineData(OrderStatus.Shipped, OrderStatus.Pending)]
+    [InlineData(OrderStatus.Shipped, OrderStatus.Processing)]
+    [InlineData(OrderStatus.Shipped, OrderStatus.Shipped)]
+    [InlineData(OrderStatus.Shipped, OrderStatus.Cancelled)]
+
+    // Άκυρες μεταβάσεις από Delivered
+    [InlineData(OrderStatus.Delivered, OrderStatus.Pending)]
+    [InlineData(OrderStatus.Delivered, OrderStatus.Processing)]
+    [InlineData(OrderStatus.Delivered, OrderStatus.Shipped)]
+    [InlineData(OrderStatus.Delivered, OrderStatus.Delivered)]
+    [InlineData(OrderStatus.Delivered, OrderStatus.Cancelled)]
+
+    // Άκυρες μεταβάσεις από Cancelled
+    [InlineData(OrderStatus.Cancelled, OrderStatus.Pending)]
+    [InlineData(OrderStatus.Cancelled, OrderStatus.Processing)]
+    [InlineData(OrderStatus.Cancelled, OrderStatus.Shipped)]
+    [InlineData(OrderStatus.Cancelled, OrderStatus.Delivered)]
+    [InlineData(OrderStatus.Cancelled, OrderStatus.Cancelled)]
+    public async Task UpdateStatusAsync_InvalidTransition_ReturnsRejected(
+    OrderStatus currentStatus,
+    OrderStatus newStatus)
+    {
+        var existingOrder = SetupAdminOrder(currentStatus);
+
+        var request = new UpdateOrderStatusRequestDto
+        {
+            Status = newStatus.ToString()
+        };
+
+        var (result, order, errorMessage) =
+            await _service.UpdateStatusAsync(
+                existingOrder.Id,
+                request,
+                CancellationToken.None);
+
+        Assert.Equal(OrderStatusUpdateResult.Rejected, result);
+        Assert.Null(order);
+
+        Assert.Equal(
+            $"Δεν επιτρέπεται η μετάβαση από {currentStatus} σε {newStatus}.",
+            errorMessage);
+
+        // Η αρχική κατάσταση παραμένει αμετάβλητη
+        Assert.Equal(currentStatus, existingOrder.Status);
+
+        // Δεν πραγματοποιείται ενημέρωση κατάστασης
+        _repository.Verify(
+            r => r.TryUpdateStatusAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<OrderStatus>(),
+                It.IsAny<OrderStatus>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        // Δεν πραγματοποιείται επαναφορά αποθέματος
+        _repository.Verify(
+            r => r.TryRestoreStockAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<int>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        // Επιβεβαίωση rollback
+        _transaction.Verify(
+            t => t.RollbackAsync(
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        // Δεν πραγματοποιείται commit
         _transaction.Verify(
             t => t.CommitAsync(
                 It.IsAny<CancellationToken>()),
