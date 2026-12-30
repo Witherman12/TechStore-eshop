@@ -7,7 +7,6 @@ using TechStore.Api.Data;
 using TechStore.Api.DTOs;
 using TechStore.Api.Entities;
 using TechStore.Api.Services;
-using Xunit;
 
 namespace TechStore.IntegrationTests;
 
@@ -753,5 +752,349 @@ public class OrderIntegrationTests
         Assert.Equal(
             HttpStatusCode.Unauthorized,
             loginAfterDelete.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetAdminOrders_AsCustomer_ReturnsForbidden()
+    {
+        await LoginAsCustomerAsync();
+
+        using var response = await _client.GetAsync(
+            "/api/admin/orders");
+
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_AsCustomer_ReturnsForbidden()
+    {
+        var productId = await CreateTestProductAsync();
+
+        await LoginAsCustomerAsync();
+
+        var order = await CreateTestOrderAsync(
+            productId,
+            "Test Street 46",
+            "6900000046",
+            2);
+
+        var request = new UpdateOrderStatusRequestDto
+        {
+            Status = "Cancelled"
+        };
+
+        using var response = await _client.PutAsJsonAsync(
+            $"/api/admin/orders/{order.Id}/status",
+            request);
+
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            response.StatusCode);
+
+        // Επιβεβαίωση στη MySQL
+        using var scope = _factory.Services.CreateScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<AppDbContext>();
+
+        var savedOrder = await db.Orders
+            .AsNoTracking()
+            .SingleAsync(o => o.Id == order.Id);
+
+        var savedProduct = await db.Products
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == productId);
+
+        Assert.Equal(OrderStatus.Pending, savedOrder.Status);
+        Assert.Equal(8, savedProduct.Stock);
+    }
+
+    private static async Task LoginAsAdminAsync(HttpClient client)
+    {
+        var password = Environment.GetEnvironmentVariable(
+            "TECHSTORE_ADMIN_PASSWORD");
+
+        Assert.False(string.IsNullOrWhiteSpace(password));
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/auth/login",
+            new
+            {
+                username = "admin",
+                password
+            });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var admin = await response.Content
+            .ReadFromJsonAsync<AuthResponseDto>();
+
+        Assert.NotNull(admin);
+        Assert.Equal("Admin", admin.Role);
+        Assert.False(string.IsNullOrWhiteSpace(admin.Token));
+
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", admin.Token);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_AsAdmin_ValidTransitions_ReturnsOk()
+    {
+        var productId = await CreateTestProductAsync();
+
+        var customer = await LoginAsCustomerAsync();
+
+        var order = await CreateTestOrderAsync(
+            productId,
+            "Test Street 46",
+            "6900000046",
+            2);
+
+        Assert.Equal("Pending", order.Status);
+
+        // Σύνδεση ως Admin
+        using var adminClient = _factory.CreateClient();
+
+        await LoginAsAdminAsync(adminClient);
+
+        // Έγκυρη ακολουθία μεταβάσεων
+        var transitions = new[]
+        {
+        OrderStatus.Processing,
+        OrderStatus.Shipped,
+        OrderStatus.Delivered
+    };
+
+        foreach (var targetStatus in transitions)
+        {
+            var request = new UpdateOrderStatusRequestDto
+            {
+                Status = targetStatus.ToString()
+            };
+
+            using var response = await adminClient.PutAsJsonAsync(
+                $"/api/admin/orders/{order.Id}/status",
+                request);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            var updatedOrder = await response.Content
+                .ReadFromJsonAsync<AdminOrderDto>();
+
+            Assert.NotNull(updatedOrder);
+
+            // Έλεγχος στοιχείων παραγγελίας
+            Assert.Equal(order.Id, updatedOrder.Id);
+            Assert.Equal(targetStatus.ToString(), updatedOrder.Status);
+            Assert.Equal(order.TotalAmount, updatedOrder.TotalAmount);
+
+            // Έλεγχος στοιχείων πελάτη
+            Assert.Equal(customer.Username, updatedOrder.Username);
+            Assert.Equal(customer.Email, updatedOrder.Email);
+
+            // Έλεγχος αποκρυπτογραφημένων PII
+            Assert.Equal(
+                order.ShippingAddress,
+                updatedOrder.ShippingAddress);
+
+            Assert.Equal(order.Phone, updatedOrder.Phone);
+
+            // Επιβεβαίωση κάθε μετάβασης στη MySQL
+            using var scope = _factory.Services.CreateScope();
+
+            var db = scope.ServiceProvider
+                .GetRequiredService<AppDbContext>();
+
+            var savedOrder = await db.Orders
+                .AsNoTracking()
+                .SingleAsync(o => o.Id == order.Id);
+
+            var savedProduct = await db.Products
+                .AsNoTracking()
+                .SingleAsync(p => p.Id == productId);
+
+            Assert.Equal(targetStatus, savedOrder.Status);
+
+            // Το απόθεμα παραμένει αμετάβλητο
+            Assert.Equal(8, savedProduct.Stock);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_AsAdmin_InvalidTransition_ReturnsBadRequest()
+    {
+        var productId = await CreateTestProductAsync();
+
+        await LoginAsCustomerAsync();
+
+        var order = await CreateTestOrderAsync(
+            productId,
+            "Test Street 46",
+            "6900000046",
+            2);
+
+        Assert.Equal("Pending", order.Status);
+
+        // Σύνδεση ως Admin
+        using var adminClient = _factory.CreateClient();
+
+        await LoginAsAdminAsync(adminClient);
+
+        // Απαγορευμένη μετάβαση Pending -> Delivered
+        var request = new UpdateOrderStatusRequestDto
+        {
+            Status = "Delivered"
+        };
+
+        using var response = await adminClient.PutAsJsonAsync(
+            $"/api/admin/orders/{order.Id}/status",
+            request);
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            response.StatusCode);
+
+        // Έλεγχος μηνύματος σφάλματος
+        var error = await response.Content
+            .ReadFromJsonAsync<ErrorResponseDto>();
+
+        Assert.NotNull(error);
+
+        Assert.Equal(
+            "Δεν επιτρέπεται η μετάβαση από Pending σε Delivered.",
+            error.Message);
+
+        // Επιβεβαίωση αμετάβλητων δεδομένων στη MySQL
+        using var scope = _factory.Services.CreateScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<AppDbContext>();
+
+        var savedOrder = await db.Orders
+            .AsNoTracking()
+            .SingleAsync(o => o.Id == order.Id);
+
+        var savedProduct = await db.Products
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == productId);
+
+        Assert.Equal(OrderStatus.Pending, savedOrder.Status);
+        Assert.Equal(8, savedProduct.Stock);
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Pending, 2)]
+    [InlineData(OrderStatus.Processing, 3)]
+    public async Task UpdateOrderStatus_AsAdmin_Cancellation_RestoresStock(
+    OrderStatus initialStatus,
+    int quantity)
+    {
+        var productId = await CreateTestProductAsync();
+
+        await LoginAsCustomerAsync();
+
+        var order = await CreateTestOrderAsync(
+            productId,
+            "Test Street 46",
+            "6900000046",
+            quantity);
+
+        Assert.Equal("Pending", order.Status);
+
+        // Σύνδεση ως Admin
+        using var adminClient = _factory.CreateClient();
+
+        await LoginAsAdminAsync(adminClient);
+
+        var url = $"/api/admin/orders/{order.Id}/status";
+
+        // Μετάβαση σε Processing όπου απαιτείται
+        if (initialStatus == OrderStatus.Processing)
+        {
+            var processingRequest = new UpdateOrderStatusRequestDto
+            {
+                Status = "Processing"
+            };
+
+            using var processingResponse =
+                await adminClient.PutAsJsonAsync(
+                    url,
+                    processingRequest);
+
+            Assert.Equal(
+                HttpStatusCode.OK,
+                processingResponse.StatusCode);
+        }
+
+        // Έλεγχος στη MySQL πριν την ακύρωση
+        using var scope = _factory.Services.CreateScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<AppDbContext>();
+
+        var orderBeforeCancel = await db.Orders
+            .AsNoTracking()
+            .SingleAsync(o => o.Id == order.Id);
+
+        var productBeforeCancel = await db.Products
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == productId);
+
+        Assert.Equal(initialStatus, orderBeforeCancel.Status);
+        Assert.Equal(10 - quantity, productBeforeCancel.Stock);
+
+        // Ακύρωση παραγγελίας από Admin
+        var cancelRequest = new UpdateOrderStatusRequestDto
+        {
+            Status = "Cancelled"
+        };
+
+        using var cancelResponse =
+            await adminClient.PutAsJsonAsync(
+                url,
+                cancelRequest);
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            cancelResponse.StatusCode);
+
+        var cancelledOrder = await cancelResponse.Content
+            .ReadFromJsonAsync<AdminOrderDto>();
+
+        Assert.NotNull(cancelledOrder);
+        Assert.Equal(order.Id, cancelledOrder.Id);
+        Assert.Equal("Cancelled", cancelledOrder.Status);
+        Assert.Equal(order.TotalAmount, cancelledOrder.TotalAmount);
+
+        // Επιβεβαίωση επαναφοράς αποθέματος στη MySQL
+        var savedOrder = await db.Orders
+            .AsNoTracking()
+            .SingleAsync(o => o.Id == order.Id);
+
+        var restoredProduct = await db.Products
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == productId);
+
+        Assert.Equal(OrderStatus.Cancelled, savedOrder.Status);
+        Assert.Equal(10, restoredProduct.Stock);
+
+        // Απόπειρα δεύτερης ακύρωσης
+        using var secondCancelResponse =
+            await adminClient.PutAsJsonAsync(
+                url,
+                cancelRequest);
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            secondCancelResponse.StatusCode);
+
+        // Επιβεβαίωση ότι δεν έγινε διπλή επαναφορά
+        var finalProduct = await db.Products
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == productId);
+
+        Assert.Equal(10, finalProduct.Stock);
     }
 }

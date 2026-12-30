@@ -3,7 +3,6 @@ using Moq;
 using TechStore.Api.Entities;
 using TechStore.Api.Repositories;
 using TechStore.Api.Services;
-using Xunit;
 
 namespace TechStore.UnitTests;
 
