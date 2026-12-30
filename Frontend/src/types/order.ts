@@ -42,3 +42,20 @@ export interface OrderResponseDto {
   createdAt: string;
   items: OrderItemResponseDto[];
 }
+
+export interface AdminOrderDto extends OrderResponseDto {
+  username: string;
+  email: string;
+}
+
+export interface PaginatedAdminOrdersResponse {
+  items: AdminOrderDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface UpdateOrderStatusRequestDto {
+  status: OrderStatus;
+}

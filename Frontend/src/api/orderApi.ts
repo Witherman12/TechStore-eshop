@@ -1,5 +1,12 @@
 import axiosClient from './axiosClient';
-import type { CreateOrderRequestDto, OrderResponseDto } from '../types/order';
+import type {
+  AdminOrderDto,
+  CreateOrderRequestDto,
+  OrderResponseDto,
+  OrderStatus,
+  PaginatedAdminOrdersResponse,
+  UpdateOrderStatusRequestDto,
+} from '../types/order';
 
 export const orderApi = {
   async createOrder(payload: CreateOrderRequestDto): Promise<OrderResponseDto> {
@@ -14,6 +21,36 @@ export const orderApi = {
 
   async cancelOrder(id: string): Promise<OrderResponseDto> {
     const response = await axiosClient.put<OrderResponseDto>(`/orders/${id}/cancel`);
+    return response.data;
+  },
+
+  async getAdminOrders(params?: {
+    status?: OrderStatus;
+    page?: number;
+    pageSize?: number;
+  }): Promise<PaginatedAdminOrdersResponse> {
+    const response = await axiosClient.get<PaginatedAdminOrdersResponse>(
+      '/admin/orders',
+      {
+        params: {
+          ...(params?.status ? { status: params.status } : {}),
+          page: params?.page ?? 1,
+          pageSize: params?.pageSize ?? 10,
+        },
+      },
+    );
+    return response.data;
+  },
+
+  async updateOrderStatus(
+    id: string,
+    status: OrderStatus,
+  ): Promise<AdminOrderDto> {
+    const payload: UpdateOrderStatusRequestDto = { status };
+    const response = await axiosClient.put<AdminOrderDto>(
+      `/admin/orders/${id}/status`,
+      payload,
+    );
     return response.data;
   },
 };
