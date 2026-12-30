@@ -45,4 +45,20 @@ public interface IOrderRepository
 
     Task SaveOrderChangesAsync(
         CancellationToken cancellationToken);
+
+    Task<(List<Order> Orders, int TotalCount)> GetAdminPageAsync(
+    OrderStatus? status,
+    int page,
+    int pageSize,
+    CancellationToken cancellationToken);
+
+    Task<Order?> GetAdminByIdAsync(
+        Guid orderId,
+        CancellationToken cancellationToken);
+
+    Task<bool> TryUpdateStatusAsync(
+        Guid orderId,
+        OrderStatus expectedStatus,
+        OrderStatus newStatus,
+        CancellationToken cancellationToken);
 }

@@ -151,4 +151,80 @@ public class OrderRepository : IOrderRepository
     {
         await _context.SaveChangesAsync(cancellationToken);
     }
+
+    // Κοινό query για τις παραγγελίες του Admin
+    private IQueryable<Order> GetAdminOrdersQuery()
+    {
+        return _context.Orders
+            .AsNoTracking()
+            .Include(order => order.User)
+            .Include(order => order.Items);
+    }
+
+    // Ανάκτηση παραγγελιών με φίλτρο και pagination
+    public async Task<(List<Order> Orders, int TotalCount)> GetAdminPageAsync(
+        OrderStatus? status,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(page);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageSize);
+
+        var query = GetAdminOrdersQuery();
+
+        if (status.HasValue)
+        {
+            query = query.Where(order => order.Status == status.Value);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var offset = ((long)page - 1) * pageSize;
+
+        if (offset >= totalCount)
+        {
+            return (new List<Order>(), totalCount);
+        }
+
+        var orders = await query
+            .OrderByDescending(order => order.CreatedAt)
+            .ThenByDescending(order => order.Id)
+            .Skip((int)offset)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (orders, totalCount);
+    }
+
+    // Ανάκτηση συγκεκριμένης παραγγελίας για τον Admin
+    public Task<Order?> GetAdminByIdAsync(
+        Guid orderId,
+        CancellationToken cancellationToken)
+    {
+        return GetAdminOrdersQuery()
+            .SingleOrDefaultAsync(
+                order => order.Id == orderId,
+                cancellationToken);
+    }
+
+    // Ατομική ενημέρωση κατάστασης παραγγελίας
+    public async Task<bool> TryUpdateStatusAsync(
+        Guid orderId,
+        OrderStatus expectedStatus,
+        OrderStatus newStatus,
+        CancellationToken cancellationToken)
+    {
+        var affectedRows = await _context.Orders
+            .Where(order =>
+                order.Id == orderId &&
+                order.Status == expectedStatus)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(
+                    order => order.Status,
+                    newStatus),
+                cancellationToken);
+
+        return affectedRows == 1;
+    }
 }
